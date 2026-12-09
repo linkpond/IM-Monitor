@@ -1,0 +1,27 @@
+{
+ "TrendForce DRAM 현물 (SEMI-001·002)": {
+  "ok": true,
+  "len": 176341,
+  "last_update": "Last Update 2026-12-09 11:00 (GMT+8) Item Daily High Daily L",
+  "ddr4_row": "DDR4 8Gb (1Gx8) 3200 72.00 24.00 72.00 24.00 40.696 &#9660; -0.27 % DDR4 8Gb (1Gx8) eTT 5.20 4.80 5.20 4.80 4.96 &#9660; -0.80 % DDR3 4Gb 512Mx8 1600/1866 22.50",
+  "ddr5_row": "DDR5 16Gb (2Gx8) 4800/5600 70.00 39.00 70.00 39.00 56.167 &#9660; -0.59 % DDR5 16Gb (2Gx8) eTT 32.00 30.50 32.00 30.50 30.80 &#9660; -0.16 % DDR4 16Gb (2Gx8) 32"
+ },
+ "ycharts ^SPXTR (MAC-017)": {
+  "ok": true,
+  "len": 0,
+  "first_number": null,
+  "usd_snippet": null,
+  "head": ""
+ },
+ "산업부 PDF 12-01분 (COS-002)": {
+  "ok": false,
+  "error": "FileNotFoundError: [Errno 2] No such file or directory: 'pdftotext'"
+ },
+ "산업부 보도자료 목록 (COS-002 PDF 주소 찾기)": {
+  "ok": true,
+  "len": 117086,
+  "has_수출입동향": false,
+  "head": " --> 보도·참고자료 &lt; 보도자료 &lt; 알림·뉴스 &lt; 산업통상부 /* js의 contextpath 적용 */ var contextPath = ''; const CONTEXT_PATH = ''; //SNS 공유하기 var jq = $; $(function(){ $('.sns2').icrossSnsPlugIn(); }); { \"@context\": \"https://schema.org\", \"@type\" : \"GovernmentOrganization\", \"name\" : \"산업통상부\", \"url\" : \"https://www.m"
+ },
+ "_run": "2026-12-09T06:07:06.901491+00:00"
+}
