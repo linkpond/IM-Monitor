@@ -1,0 +1,29 @@
+{
+ "job": "reconcile2",
+ "run_kst": "2026-12-09 12:17",
+ "start": "2025-01-01",
+ "end": "2026-12-09",
+ "rows": 313,
+ "by_id": {
+  "MAC-061": 12,
+  "MAC-032": 23,
+  "MAC-033": 23,
+  "MAC-034": 23,
+  "MAC-035": 23,
+  "MAC-036": 23,
+  "MAC-037": 23,
+  "MAC-038": 23,
+  "MAC-039": 23,
+  "MAC-040": 23,
+  "MAC-041": 23,
+  "MAC-042": 23,
+  "MAC-043": 23,
+  "MAC-044": 23,
+  "GRID-001": 1,
+  "MAC-019": 1
+ },
+ "errors": [
+  "MAC-061: 계획 문장에서 RMP 금액을 못 읽음 — small value operations of approximately $150 million over the monthly period from 10/15/2025 to 11/14/2025. Schedule Results 9/15/2025 - 10/14/2025 The Desk will not conduct any Treasury securities op"
+ ],
+ "warnings": []
+}
