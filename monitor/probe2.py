@@ -77,7 +77,22 @@ def motir_list():
     return out
 
 
+def yahoo_sp500tr():
+    u = "https://query1.finance.yahoo.com/v8/finance/chart/%5ESP500TR?range=1y&interval=1d"
+    d = json.loads(S.get(u))["chart"]["result"][0]
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    rows = [(dt.datetime.fromtimestamp(t, ny).date().isoformat(), c) for t, c in
+            zip(d["timestamp"], d["indicators"]["quote"][0]["close"])]
+    return {"n": len(rows), "rows": rows, "meta": {k: d["meta"].get(k) for k in ("exchangeTimezoneName", "regularMarketTime", "regularMarketPrice")}}
+
+
 def main() -> int:
+    if os.environ.get("PROBE_ONLY") == "sp500tr":
+        rec("Yahoo ^SP500TR (MAC-017 대안)", yahoo_sp500tr)
+        os.makedirs("out/probe2", exist_ok=True)
+        json.dump(OUT, open("out/probe2/sp500tr.json", "w", encoding="utf-8"), ensure_ascii=False)
+        return 0
     rec("TrendForce DRAM 현물 (SEMI-001·002)", trendforce)
     rec("ycharts ^SPXTR (MAC-017)", ycharts)
     rec("산업부 PDF 12-01분 (COS-002)", motir_pdf)
