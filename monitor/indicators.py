@@ -157,7 +157,8 @@ def nfci(start: dt.date, end: dt.date, today_et: dt.date, res: Result) -> None:
     f = start + dt.timedelta(days=(4 - start.weekday()) % 7)
     while f <= end:
         v = nfci_release_date(f)
-        if v <= today_et:
+        now_et = dt.datetime.now(ET)
+        if v < now_et.date() or (v == now_et.date() and now_et.strftime("%H:%M") >= "09:00"):
             try:
                 vals = S.alfred_value(ids, v, f)
                 if not vals:
