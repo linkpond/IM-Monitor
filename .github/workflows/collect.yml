@@ -1,0 +1,83 @@
+name: collect
+
+# 모니터 정형 소스 수집(IM-50). 결과 CSV를 저장소에 커밋하고, 지표 DB 기록은 Claude 예약 작업이 한다.
+# 시각: GitHub cron은 UTC 기준이고 수 분~수십 분 늦을 수 있다.
+#  - 아침 21:40 UTC 평일 = 06:40 KST(다음 날). FRED DGS10 게시(15:16 CT = 21:16 UTC, 서머타임 중 20:16 UTC) 뒤,
+#    Claude 아침 수집(18:10 ET = 23:10 UTC, 서머타임 중 22:10 UTC) 전.
+#  - 저녁 10:20 UTC 평일 = 19:20 KST. Claude 저녁 수집(19:40 KST) 전.
+on:
+  schedule:
+    - cron: "40 21 * * 1-5"
+    - cron: "20 10 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "morning | evening | reconcile"
+        required: true
+        default: morning
+      start:
+        description: "reconcile 시작일 YYYY-MM-DD"
+        required: false
+      end:
+        description: "reconcile 끝일 YYYY-MM-DD"
+        required: false
+  push:
+    branches: [main]
+    paths: ["requests/reconcile.json"]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 작업 결정
+        id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            if [ "${{ github.event.schedule }}" = "40 21 * * 1-5" ]; then echo "job=morning" >> $GITHUB_OUTPUT; else echo "job=evening" >> $GITHUB_OUTPUT; fi
+            echo "args=" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            echo "job=reconcile" >> $GITHUB_OUTPUT
+            echo "args=--start $(python -c 'import json;print(json.load(open("requests/reconcile.json"))["start"])') --end $(python -c 'import json;print(json.load(open("requests/reconcile.json"))["end"])')" >> $GITHUB_OUTPUT
+          else
+            echo "job=${{ inputs.job }}" >> $GITHUB_OUTPUT
+            A=""
+            [ -n "${{ inputs.start }}" ] && A="$A --start ${{ inputs.start }}"
+            [ -n "${{ inputs.end }}" ] && A="$A --end ${{ inputs.end }}"
+            echo "args=$A" >> $GITHUB_OUTPUT
+          fi
+      - name: 수집
+        id: collect
+        continue-on-error: true
+        run: python -m monitor.run --job ${{ steps.pick.outputs.job }} ${{ steps.pick.outputs.args }}
+      - name: 결과 커밋
+        if: always()
+        run: |
+          git config user.name "im-monitor-bot"
+          git config user.email "im-monitor-bot@users.noreply.github.com"
+          git add out
+          if ! git diff --cached --quiet; then
+            git commit -m "수집 결과: ${{ steps.pick.outputs.job }} $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST"
+            for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
+          fi
+      - name: 실패 Issue 열기
+        if: steps.collect.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          J=${{ steps.pick.outputs.job }}
+          BODY="실행: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"$'\n\n'"요약(out/$J/latest.json):"$'\n```json\n'"$(cat out/$J/latest.json 2>/dev/null || echo '요약 파일 없음 — 실행 로그 확인')"$'\n```'
+          gh issue create --title "수집 실패: $J $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST" --body "$BODY" --label "수집 실패" || \
+          gh issue create --title "수집 실패: $J $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST" --body "$BODY"

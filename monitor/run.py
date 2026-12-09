@@ -1,0 +1,77 @@
+"""실행: python -m monitor.run --job morning|evening|reconcile [--start YYYY-MM-DD --end YYYY-MM-DD]
+
+결과(저장소에 커밋됨)
+  out/<job>/<실행일 KST>_<HHMM>.csv   후보 행(시트, A~R 18열)
+  out/<job>/latest.csv                같은 내용(기록 단계가 읽는 파일)
+  out/<job>/latest.json               실행 요약(행 수·오류·경고)
+오류가 하나라도 있으면 종료 코드 1 → 워크플로가 GitHub Issue를 연다.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import json
+import os
+import sys
+
+from . import indicators as I
+from .timeutil import ET, KST, now_kst
+
+HEADER = ["시트"] + I.COLS
+
+JOBS = {
+    # 아침: FRED 일간·유동성·NFCI + 전날 원/달러(ECOS 아침 재시도와 같은 역할)
+    "morning": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw"),
+    # 저녁: 그날 원/달러(ECOS 게시가 늦으면 다음 아침이 받음)
+    "evening": ("ecos_usdkrw",),
+    "reconcile": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw"),
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--job", required=True, choices=JOBS)
+    ap.add_argument("--start")
+    ap.add_argument("--end")
+    ap.add_argument("--days", type=int, default=21, help="관측 창(일). 빠진 날짜를 다음 실행이 채우는 범위(P-IM-04)")
+    ap.add_argument("--out", default="out")
+    a = ap.parse_args(argv)
+
+    today_kst = dt.datetime.now(tz=KST).date()
+    today_et = dt.datetime.now(tz=ET).date()
+    end = dt.date.fromisoformat(a.end) if a.end else today_kst
+    start = dt.date.fromisoformat(a.start) if a.start else end - dt.timedelta(days=a.days)
+
+    res = I.Result()
+    for name in JOBS[a.job]:
+        fn = getattr(I, name)
+        if name == "nfci":
+            fn(start, end, today_et, res)
+        else:
+            fn(start, end, res)
+
+    n = now_kst()
+    for r in res.rows:
+        r.N = n
+
+    os.makedirs(os.path.join(a.out, a.job), exist_ok=True)
+    stamp = n.replace("-", "").replace(" ", "_").replace(":", "")
+    paths = [os.path.join(a.out, a.job, f"{stamp}.csv"), os.path.join(a.out, a.job, "latest.csv")]
+    for p in paths:
+        with open(p, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(HEADER)
+            w.writerows(r.as_list() for r in sorted(res.rows, key=lambda r: (r.sheet, r.A, r.C, r.E, r.L)))
+    summary = {"job": a.job, "run_kst": n, "start": f"{start}", "end": f"{end}", "rows": len(res.rows),
+               "by_id": {}, "errors": res.errors, "warnings": res.warnings}
+    for r in res.rows:
+        summary["by_id"][r.A] = summary["by_id"].get(r.A, 0) + 1
+    with open(os.path.join(a.out, a.job, "latest.json"), "w", encoding="utf-8") as f:
+        json.dump(summary, f, ensure_ascii=False, indent=1)
+    print(json.dumps(summary, ensure_ascii=False))
+    return 1 if res.errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
