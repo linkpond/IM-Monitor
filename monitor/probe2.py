@@ -52,7 +52,9 @@ def motir_pdf():
     out = {"bytes": len(data), "is_pdf": data[:4] == b"%PDF"}
     if out["is_pdf"]:
         open("/tmp/m.pdf", "wb").write(data)
-        txt = subprocess.run(["pdftotext", "-layout", "/tmp/m.pdf", "-"], capture_output=True, text=True).stdout
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "pypdf"], check=True)
+        from pypdf import PdfReader
+        txt = "\n".join((p.extract_text() or "") for p in PdfReader("/tmp/m.pdf").pages[:12])
         i = txt.find("화장품")
         out["has_text"] = len(txt)
         out["cosmetic_snippets"] = [txt[m.start() - 60:m.start() + 120] for m in re.finditer("화장품", txt)][:4]
@@ -63,9 +65,16 @@ def motir_pdf():
 
 def motir_list():
     # 보도자료 목록에서 PDF 주소를 찾을 수 있는지(주소가 해시라 목록 접근이 관건)
-    html = S.get("https://www.motir.go.kr/kor/article/ATCL3f49a5a8c")
-    t = _text(html)
-    return {"len": len(html), "has_수출입동향": "수출입 동향" in t or "수출입동향" in t, "head": t[:300]}
+    import urllib.parse
+    out = {}
+    for u in ("https://www.motir.go.kr/kor/article/ATCL3f49a5a8c",
+              "https://www.motir.go.kr/kor/article/ATCL3f49a5a8c?searchCondition=all&searchKeyword=" + urllib.parse.quote("수출입 동향")):
+        html = S.get(u)
+        t = _text(html)
+        links = re.findall(r'href="([^"]*(?:article|attach)[^"]*)"', html)[:15]
+        titles = [m.group(0)[:80] for m in re.finditer(r"\d{4}년 \d{1,2}월 수출입[^<]{0,40}", t)][:5]
+        out[u[-40:]] = {"len": len(html), "titles": titles, "links": links}
+    return out
 
 
 def main() -> int:
