@@ -58,21 +58,27 @@ def fred_csv(series: str, start: dt.date, end: dt.date) -> list[tuple[dt.date, s
     return out
 
 
-_UPD = re.compile(r"Updated:\s*</span>\s*<span[^>]*>\s*([A-Z][a-z]{2} \d{1,2}, \d{4} \d{1,2}:\d{2} [AP]M C[SD]T)", re.S)
-_UPD2 = re.compile(r"Updated:?\s*([A-Z][a-z]{2} \d{1,2}, \d{4} \d{1,2}:\d{2} [AP]M C[SD]T)")
+_UPD = re.compile(r"Updated:?\s*([A-Z][a-z]{2} \d{1,2}, \d{4},? \d{1,2}:\d{2} [AP]M C[SD]T)")
+last_updated_snippet: dict[str, str] = {}
 
 
 def fred_updated(series: str) -> str | None:
-    """시리즈 페이지의 'Updated' 원문(예 'Dec 8, 2026 3:16 PM CST'). 못 찾으면 None."""
-    html = get(f"https://fred.stlouisfed.org/series/{series}")
-    m = _UPD.search(html) or _UPD2.search(re.sub(r"<[^>]+>", " ", html))
-    return re.sub(r"\s+", " ", m.group(1)).strip() if m else None
+    """시리즈 페이지의 'Updated' 원문(예 'Dec 8, 2026 3:16 PM CST'). 못 찾으면 None(주변 글자를 last_updated_snippet에 남김)."""
+    import html as _h
+    page = get(f"https://fred.stlouisfed.org/series/{series}")
+    text = re.sub(r"\s+", " ", _h.unescape(re.sub(r"<[^>]+>", " ", page)))
+    m = _UPD.search(text)
+    if m:
+        return m.group(1).replace(",  ", ", ").strip()
+    i = text.find("Updated")
+    last_updated_snippet[series] = text[max(0, i - 80): i + 120] if i >= 0 else f"'Updated' 없음, 길이 {len(page)}"
+    return None
 
 
 def parse_fred_updated(text: str) -> dt.datetime:
     """'Dec 8, 2026 3:16 PM CST' → 시카고 시각 datetime."""
     from .timeutil import CT
-    t = dt.datetime.strptime(text.rsplit(" ", 1)[0], "%b %d, %Y %I:%M %p")
+    t = dt.datetime.strptime(text.rsplit(" ", 1)[0].replace(",", ""), "%b %d %Y %I:%M %p")
     return t.replace(tzinfo=CT)
 
 
