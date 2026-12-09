@@ -236,6 +236,9 @@ def nyfed_rmp(start: dt.date, end: dt.date, res: Result) -> None:
         if not (start - dt.timedelta(days=40) <= sd <= end + dt.timedelta(days=40)):
             continue
         found += 1
+        if sd < dt.date(2025, 12, 12) and not re.search(r"reserve management", plan, re.I):
+            found -= 1
+            continue  # RMP 시작(2025-12-12 기간) 전 계획 문장 — 대상 아님
         if re.search(r"no reserve management purchases", plan, re.I):
             F, H, I = "0", "단일", "no reserve management purchases"
         else:
