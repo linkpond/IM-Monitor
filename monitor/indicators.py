@@ -341,3 +341,43 @@ def ecos_cd_month(start: dt.date, end: dt.date, res: Result) -> None:
     res.rows.append(Row("주기_MAC", "MAC-019", f"{t[:4]}-{t[4:]}", "시장가격", "확정", _num(r["DATA_VALUE"]), "", "%",
                         now_kst(), "수집기준", "DS-22", "ECOS 721Y001",
                         "ECOS 721Y001/M/2010000 CD(91일) 월평균(스크립트). L = 조회 시각(공개 시점 상한)"))
+
+
+# ---------- 3차(2026-12-09 사용자 승인, IM-50): DRAMeXchange 현물(TrendForce) ----------
+
+TF_URL = "https://www.trendforce.com/price/dram/dram_spot"
+TF_ROWS = (("SEMI-001", "DDR4 8Gb (1Gx8) 3200", ""), ("SEMI-002", "DDR5 16Gb (2Gx8) 4800/5600", ". 4800/5600 행"))
+
+
+def trendforce_spot(start: dt.date, end: dt.date, res: Result) -> None:
+    """SEMI-001·002 Session Average. 마감 값만: Last Update가 18:00(GMT+8) 이후이거나, 대만 날짜로 오늘보다
+    이전 날짜 표기(그날의 마지막 갱신)일 때. C = Last Update 날짜, L = 그 날짜 19:10 KST(M2 1(a)와 같음)."""
+    import html as _h
+    import re
+    from zoneinfo import ZoneInfo
+    try:
+        page = S.get(TF_URL)
+    except S.SourceError as e:
+        res.errors.append(f"SEMI-001·002 TrendForce: {e}")
+        return
+    t = re.sub(r"\s+", " ", _h.unescape(re.sub(r"<[^>]+>", " ", page)))
+    m = re.search(r"Last Update (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \(GMT\+8\)", t)
+    if not m:
+        res.errors.append("SEMI-001·002: Last Update 표기를 못 찾음(형식 변경 가능)")
+        return
+    day, hhmm = dt.date.fromisoformat(m.group(1)), m.group(2)
+    today_tw = dt.datetime.now(ZoneInfo("Asia/Taipei")).date()
+    if not (hhmm >= "18:00" or day < today_tw):
+        res.warnings.append(f"SEMI-001·002: Last Update {day} {hhmm}(GMT+8) 장중 값 — 건너뜀")
+        return
+    for aid, label, extra in TF_ROWS:
+        i = t.find(label + " ")
+        nums = re.findall(r"-?\d+(?:\.\d+)?", t[i + len(label): i + len(label) + 120]) if i >= 0 else []
+        # 열 순서: Daily High, Daily Low, Session High, Session Low, Session Average, Session Change(%)
+        if len(nums) < 6:
+            res.errors.append(f"{aid}: '{label}' 행 숫자를 못 읽음(표 형식 변경 가능)")
+            continue
+        avg, chg = nums[4], nums[5]
+        res.rows.append(Row("일간", aid, f"{day}", "시장가격", "확정", _num(avg), "USD", "/개",
+                            f"{day} 19:10", "시각", "DS-13", TF_URL,
+                            f"TrendForce Last Update {day} {hhmm} (GMT+8). Session Change {chg}%{extra}. 스크립트"))

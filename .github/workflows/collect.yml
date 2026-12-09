@@ -62,7 +62,7 @@ jobs:
         id: collect
         continue-on-error: true
         run: |
-          if [ "${{ steps.pick.outputs.job }}" = "probe" ]; then python -m monitor.probe; elif [ "${{ steps.pick.outputs.job }}" = "probe2" ]; then python -m monitor.probe2; else
+          if [ "${{ steps.pick.outputs.job }}" = "probe" ]; then python -m monitor.probe; elif [ "${{ steps.pick.outputs.job }}" = "probe2" ]; then python -m monitor.probe2; elif [ "${{ steps.pick.outputs.job }}" = "probe_sp500tr" ]; then PROBE_ONLY=sp500tr python -m monitor.probe2; else
           python -m monitor.run --job ${{ steps.pick.outputs.job }} ${{ steps.pick.outputs.args }}; fi
       - name: 결과 커밋
         if: always()
