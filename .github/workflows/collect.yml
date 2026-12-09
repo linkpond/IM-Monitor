@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: "morning | evening | reconcile"
+        description: "morning | evening | reconcile | probe"
         required: true
         default: morning
       start:
@@ -61,7 +61,9 @@ jobs:
       - name: 수집
         id: collect
         continue-on-error: true
-        run: python -m monitor.run --job ${{ steps.pick.outputs.job }} ${{ steps.pick.outputs.args }}
+        run: |
+          if [ "${{ steps.pick.outputs.job }}" = "probe" ]; then python -m monitor.probe; else
+          python -m monitor.run --job ${{ steps.pick.outputs.job }} ${{ steps.pick.outputs.args }}; fi
       - name: 결과 커밋
         if: always()
         run: |
