@@ -67,7 +67,7 @@ def fred_daily(start: dt.date, end: dt.date, res: Result) -> None:
             res.errors.append(f"{aid} {sid}: {e}")
             continue
         if not upd:
-            res.warnings.append(f"{aid} {sid}: 시리즈 페이지 Updated 표기를 못 찾음 — 모든 행 추정 시각")
+            res.warnings.append(f"{aid} {sid}: 시리즈 페이지 Updated 표기를 못 찾음 — 모든 행 추정 시각. 주변: {S.last_updated_snippet.get(sid, '')}")
         upd_ct = S.parse_fred_updated(upd) if upd else None
         last = obs[-1][0] if obs else None
         for d, v in obs:
