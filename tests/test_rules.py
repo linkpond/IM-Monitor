@@ -34,3 +34,8 @@ def test_nfci_release():
     assert local_to_kst(nfci_release_date(D(2026, 11, 20)), "08:30", ET) == "2026-11-25 22:30"
     # 서머타임: 2025-10-24 관측 ② 행의 빈티지 L 2026-10-28 21:30
     assert local_to_kst(D(2026, 10, 28), "08:30", ET) == "2026-10-28 21:30"
+
+
+def test_sp500tr_l():
+    # 지표 DB 일간 MAC-017 2026-12-04 → L 2026-12-05 07:30
+    assert local_to_kst(D(2026, 12, 4), "17:30", ET) == "2026-12-05 07:30"

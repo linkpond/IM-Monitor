@@ -381,3 +381,33 @@ def trendforce_spot(start: dt.date, end: dt.date, res: Result) -> None:
         res.rows.append(Row("일간", aid, f"{day}", "시장가격", "확정", _num(avg), "USD", "/개",
                             f"{day} 19:10", "시각", "DS-13", TF_URL,
                             f"TrendForce Last Update {day} {hhmm} (GMT+8). Session Change {chg}%{extra}. 스크립트"))
+
+
+# ---------- 3차(2026-12-09 15:24 사용자 승인, IM-50): MAC-017 주 소스 ycharts → Yahoo ^SP500TR ----------
+
+def yahoo_sp500tr(start: dt.date, end: dt.date, res: Result) -> None:
+    """MAC-017 S&P 500 TR 정규장 종가. 마감(16:15 ET) 뒤 확정 종가만. L = 거래일 17:30 ET(KST 다음 날 07:30, 서머타임 06:30 — M1 1(g))."""
+    import json
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    url = "https://query1.finance.yahoo.com/v8/finance/chart/%5ESP500TR?range=1mo&interval=1d"
+    try:
+        d = json.loads(S.get(url))["chart"]["result"][0]
+        ts, cl = d["timestamp"], d["indicators"]["quote"][0]["close"]
+    except (S.SourceError, KeyError, IndexError, TypeError, ValueError) as e:
+        res.errors.append(f"MAC-017 Yahoo ^SP500TR: {e}")
+        return
+    now_ny = dt.datetime.now(ny)
+    for t, c in zip(ts, cl):
+        if c is None:
+            continue
+        day = dt.datetime.fromtimestamp(t, ny).date()
+        if day < start or day > now_ny.date():
+            continue
+        if day == now_ny.date() and now_ny.strftime("%H:%M") < "16:15":
+            continue  # 장중·마감 직후 잠정치
+        res.rows.append(Row("일간", "MAC-017", f"{day}", "시장가격", "확정", f"{c:.2f}", "", "pt",
+                            local_to_kst(day, "17:30", ET), "추정", "DS-M20",
+                            "https://finance.yahoo.com/quote/%5ESP500TR/history/",
+                            "Yahoo chart API ^SP500TR 정규장 종가(스크립트, 주 소스 2026-12-09 ycharts에서 교체 IM-50). "
+                            "L = 종가 확정 약 17:30 ET 추정"))
