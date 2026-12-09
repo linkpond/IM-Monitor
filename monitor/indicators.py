@@ -30,9 +30,11 @@ class Row:
     P: str
     R: str
     N: str = ""
+    H: str = "단일"
+    I: str = ""
 
     def as_list(self) -> list[str]:
-        return [self.sheet, self.A, "—", self.C, self.D, self.E, self.F, "", "단일", "", self.J, self.K,
+        return [self.sheet, self.A, "—", self.C, self.D, self.E, self.F, "", self.H, self.I, self.J, self.K,
                 self.L, self.M, self.N, self.O, self.P, Q, self.R]
 
 
@@ -202,3 +204,137 @@ def ecos_usdkrw(start: dt.date, end: dt.date, res: Result) -> None:
                                 "ECOS 731Y003/0000003"))
     except (S.SourceError, ValueError, KeyError) as e:
         res.errors.append(f"MAC-001 ECOS: {e}")
+
+
+# ---------- 2차(2026-12-09 사용자 승인, IM-50) ----------
+
+def _prev_us_business_day(d: dt.date) -> dt.date:
+    p = d - dt.timedelta(days=1)
+    while not is_us_business_day(p):
+        p -= dt.timedelta(days=1)
+    return p
+
+
+RMP_URL = ("https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/"
+           "treasury-securities/treasury-securities-operational-details")
+
+
+def nyfed_rmp(start: dt.date, end: dt.date, res: Result) -> None:
+    """MAC-061 RMP 월간 계획액. C = 기간 시작 월, L = 기간 시작 전 미국 영업일(백필 IM-47과 같은 기준, 날짜만)."""
+    import html as _h
+    import re
+    try:
+        page = S.get(RMP_URL)
+    except S.SourceError as e:
+        res.errors.append(f"MAC-061: {e}")
+        return
+    text = re.sub(r"\s+", " ", _h.unescape(re.sub(r"<[^>]+>", " ", page)))
+    pat = re.compile(r"(\d{1,2}/\d{1,2}/\d{4}) - (\d{1,2}/\d{1,2}/\d{4}) The Desk plans to conduct (.*?) over the noted monthly period")
+    found = 0
+    for s, e, plan in pat.findall(text):
+        sd = dt.datetime.strptime(s, "%m/%d/%Y").date()
+        if not (start - dt.timedelta(days=40) <= sd <= end + dt.timedelta(days=40)):
+            continue
+        found += 1
+        if re.search(r"no reserve management purchases", plan, re.I):
+            F, H, I = "0", "단일", "no reserve management purchases"
+        else:
+            m = re.search(r"((?:an additional )?approximately \$([\d.]+) billion in reserve management purchases)", plan, re.I)
+            if not m:
+                res.errors.append(f"MAC-061: 계획 문장에서 RMP 금액을 못 읽음 — {plan[:200]}")
+                continue
+            F, H, I = m.group(2), "약", m.group(1)
+        rv = re.search(r"approximately \$([\d.]+) billion in reinvestment purchases", plan)
+        R = (f"IM-47 형식. 기간 {s} - {e}" + (f". 재투자 매입 약 ${rv.group(1)} billion" if rv else "")
+             + ". L = 기간 시작 전 미국 영업일(백필과 같은 기준, 날짜만)")
+        row = Row("주기_MAC", "MAC-061", f"{sd:%Y-%m}", "가이던스", "확정", _num(F), "USD", "십억",
+                  f"{_prev_us_business_day(sd)}", "추정", "DS-M35", RMP_URL, R)
+        row.H, row.I = H, I
+        res.rows.append(row)
+    if not found:
+        res.errors.append("MAC-061: 페이지에서 계획 기간 문장을 하나도 못 찾음(형식 변경 가능)")
+
+
+# 지표ID, Yahoo 심볼, 거래소 시간대, 마감 시각(지표 DB 기존 행 R과 같음)
+INDICES = [
+    ("MAC-032", "^KS11", "Asia/Seoul", "15:30"), ("MAC-033", "^N225", "Asia/Tokyo", "15:30"),
+    ("MAC-034", "^TWII", "Asia/Taipei", "13:30"), ("MAC-035", "^GDAXI", "Europe/Berlin", "17:45"),
+    ("MAC-036", "^FTSE", "Europe/London", "16:35"), ("MAC-037", "^HSI", "Asia/Hong_Kong", "16:10"),
+    ("MAC-038", "^STI", "Asia/Singapore", "17:15"), ("MAC-039", "^FCHI", "Europe/Paris", "17:35"),
+    ("MAC-040", "^STOXX50E", "Europe/Berlin", "17:50"), ("MAC-041", "^SSMI", "Europe/Zurich", "17:35"),
+    ("MAC-042", "^AXJO", "Australia/Sydney", "16:15"), ("MAC-043", "^GSPTSE", "America/Toronto", "16:15"),
+    ("MAC-044", "^BSESN", "Asia/Kolkata", "15:35"),
+]
+
+
+def yahoo_month_end(start: dt.date, end: dt.date, res: Result) -> None:
+    """MAC-032~044 해외 지수 월말 거래일 종가(끝난 달만). L = 거래소 마감 시각 → KST, M 추정."""
+    import json
+    from zoneinfo import ZoneInfo
+    p1 = int(dt.datetime(start.year, start.month, 1).timestamp()) - 86400 * 7
+    p2 = int(dt.datetime.combine(end, dt.time()).timestamp()) + 86400 * 2
+    for aid, sym, tzname, close in INDICES:
+        tz = ZoneInfo(tzname)
+        url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{sym.replace('^', '%5E')}"
+               f"?period1={p1}&period2={p2}&interval=1d")
+        try:
+            d = json.loads(S.get(url))["chart"]["result"][0]
+            ts, cl = d["timestamp"], d["indicators"]["quote"][0]["close"]
+        except (S.SourceError, KeyError, IndexError, TypeError, ValueError) as e:
+            res.errors.append(f"{aid} {sym}: {e}")
+            continue
+        today_local = dt.datetime.now(tz).date()
+        by_month: dict[tuple[int, int], tuple[dt.date, float]] = {}
+        for t, c in zip(ts, cl):
+            if c is None:
+                continue
+            day = dt.datetime.fromtimestamp(t, tz).date()
+            by_month[(day.year, day.month)] = max(by_month.get((day.year, day.month), (day, c)), (day, c))
+        for (y, m), (day, c) in sorted(by_month.items()):
+            if (y, m) >= (today_local.year, today_local.month) or day < start:
+                continue  # 끝나지 않은 달, 창 밖
+            res.rows.append(Row("일간", aid, f"{day}", "시장가격", "확정", f"{c:.2f}", "", "pt",
+                                local_to_kst(day, close, tz), "추정", "DS-M20",
+                                f"https://finance.yahoo.com/quote/{sym.replace('^', '%5E')}/history/",
+                                f"Yahoo chart API {sym} 월말 거래일 종가(스크립트). L = 거래소 마감({tzname} {close}) 추정"))
+
+
+def fred_ppi(start: dt.date, end: dt.date, res: Result) -> None:
+    """GRID-001 변압기 PPI. 최신 달만, L = FRED Updated 날짜(BLS 발표일) 08:30 ET."""
+    sid = "PCU335311335311"
+    try:
+        obs, upd = S.fred_csv(sid, start - dt.timedelta(days=120), end), S.fred_updated(sid)
+    except S.SourceError as e:
+        res.errors.append(f"GRID-001: {e}")
+        return
+    if not obs or not upd:
+        res.warnings.append("GRID-001: 관측 또는 Updated 표기 없음 — 이번 실행 건너뜀")
+        return
+    d, v = obs[-1]
+    ud = S.parse_fred_updated(upd).date()
+    if ud <= d:
+        res.warnings.append(f"GRID-001: Updated {upd}가 관측월 {d:%Y-%m}보다 이르다 — 건너뜀")
+        return
+    res.rows.append(Row("주기_GRID", "GRID-001", f"{d:%Y-%m}", "통계", "확정", _num(v), "", "지수",
+                        local_to_kst(ud, "08:30", ET), "시각", "DS-M01",
+                        f"https://fred.stlouisfed.org/series/{sid}",
+                        f"FRED Updated {upd}. L = BLS PPI 발표일 08:30 ET(Updated 날짜). 값은 그 시점 게시값"))
+
+
+def ecos_cd_month(start: dt.date, end: dt.date, res: Result) -> None:
+    """MAC-019 CD(91일) 월평균. 최신 달만, L = 스크립트 조회 시각(공개 시점 상한, M 수집기준 — 기존 2026-11 행과 같은 기준)."""
+    import json
+    from .timeutil import now_kst
+    s = dt.date(end.year - (end.month <= 6), (end.month - 7) % 12 + 1, 1)
+    url = (f"https://ecos.bok.or.kr/api/StatisticSearch/sample/json/kr/1/10/721Y001/M/"
+           f"{s:%Y%m}/{end:%Y%m}/2010000")
+    try:
+        rows = json.loads(S.get(url))["StatisticSearch"]["row"]
+    except (S.SourceError, KeyError, ValueError) as e:
+        res.errors.append(f"MAC-019: {e}")
+        return
+    r = rows[-1]
+    t = r["TIME"]
+    res.rows.append(Row("주기_MAC", "MAC-019", f"{t[:4]}-{t[4:]}", "시장가격", "확정", _num(r["DATA_VALUE"]), "", "%",
+                        now_kst(), "수집기준", "DS-22", "ECOS 721Y001",
+                        "ECOS 721Y001/M/2010000 CD(91일) 월평균(스크립트). L = 조회 시각(공개 시점 상한)"))

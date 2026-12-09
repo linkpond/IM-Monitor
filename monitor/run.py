@@ -23,10 +23,11 @@ SINCE = {"MAC-020": "2026-12-01", "MAC-031": "2026-12-01"}
 
 JOBS = {
     # 아침: FRED 일간·유동성·NFCI + 전날 원/달러(ECOS 아침 재시도와 같은 역할)
-    "morning": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw"),
+    "morning": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw", "nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month"),
     # 저녁: 그날 원/달러(ECOS 게시가 늦으면 다음 아침이 받음)
     "evening": ("ecos_usdkrw",),
     "reconcile": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw"),
+    "reconcile2": ("nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month"),
 }
 
 
