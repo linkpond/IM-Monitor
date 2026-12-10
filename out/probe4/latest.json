@@ -1,0 +1,152 @@
+{
+ "T10YIE": [
+  {
+   "obs": "2026-12-09",
+   "same_day_vintage": "2.11"
+  },
+  {
+   "obs": "2026-12-08",
+   "same_day_vintage": "2.13"
+  },
+  {
+   "obs": "2026-12-07",
+   "same_day_vintage": "2.12"
+  },
+  {
+   "obs": "2026-12-04",
+   "same_day_vintage": "2.11"
+  },
+  {
+   "obs": "2026-12-03",
+   "same_day_vintage": "2.13"
+  },
+  {
+   "obs": "2026-12-02",
+   "same_day_vintage": "2.16"
+  },
+  {
+   "obs": "2026-12-01",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-11-30",
+   "same_day_vintage": "2.15"
+  },
+  {
+   "obs": "2026-11-27",
+   "same_day_vintage": "2.15"
+  },
+  {
+   "obs": "2026-11-26",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-11-25",
+   "same_day_vintage": "2.12"
+  },
+  {
+   "obs": "2026-11-24",
+   "same_day_vintage": "2.12"
+  }
+ ],
+ "DFII10": [
+  {
+   "obs": "2026-12-09",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-12-08",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-12-07",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-12-04",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-12-03",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-12-02",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-12-01",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-11-30",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-11-27",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-11-26",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-11-25",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-11-24",
+   "same_day_vintage": null
+  }
+ ],
+ "DGS10": [
+  {
+   "obs": "2026-12-09",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-12-08",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-12-07",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-12-04",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-12-03",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-12-02",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-12-01",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-11-30",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-11-27",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-11-26",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-11-25",
+   "same_day_vintage": null
+  },
+  {
+   "obs": "2026-11-24",
+   "same_day_vintage": null
+  }
+ ]
+}
