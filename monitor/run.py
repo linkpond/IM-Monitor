@@ -1,8 +1,7 @@
 """실행: python -m monitor.run --job morning|evening|reconcile [--start YYYY-MM-DD --end YYYY-MM-DD]
 
 결과(저장소에 커밋됨)
-  out/<job>/<실행일 KST>_<HHMM>.csv   후보 행(시트, A~R 18열)
-  out/<job>/latest.csv                같은 내용(기록 단계가 읽는 파일)
+  out/<job>/latest.csv                후보 행(시트, A~R 18열, 기록 단계가 읽는 파일 — 실행마다 덮어씀, 이전 결과는 git 이력)
   out/<job>/latest.json               실행 요약(행 수·오류·경고)
 오류가 하나라도 있으면 종료 코드 1 → 워크플로가 GitHub Issue를 연다.
 """
@@ -13,6 +12,7 @@ import csv
 import datetime as dt
 import json
 import os
+import re
 import sys
 
 from . import indicators as I
@@ -77,8 +77,15 @@ def main(argv: list[str] | None = None) -> int:
         r.N = n
 
     os.makedirs(os.path.join(a.out, a.job), exist_ok=True)
-    stamp = n.replace("-", "").replace(" ", "_").replace(":", "")
-    paths = [os.path.join(a.out, a.job, f"{stamp}.csv"), os.path.join(a.out, a.job, "latest.csv")]
+    # 작업마다 결과 파일은 latest.csv 하나만 두고 덮어쓴다 — 실행마다 새 파일을 만들지 않음(이전 결과는 git 이력).
+    # 예전 방식으로 생긴 실행 시각 파일(YYYYMMDD_HHMM.csv)은 실행 때 지운다(사용자 지시 2026-12-10, IM-53).
+    for d in os.listdir(a.out):
+        dd = os.path.join(a.out, d)
+        if os.path.isdir(dd):
+            for fn in os.listdir(dd):
+                if re.fullmatch(r"\d{8}_\d{4}\.csv", fn):
+                    os.remove(os.path.join(dd, fn))
+    paths = [os.path.join(a.out, a.job, "latest.csv")]
     for p in paths:
         with open(p, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
