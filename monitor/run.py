@@ -45,6 +45,16 @@ def main(argv: list[str] | None = None) -> int:
     end = dt.date.fromisoformat(a.end) if a.end else today_kst
     start = dt.date.fromisoformat(a.start) if a.start else end - dt.timedelta(days=a.days)
 
+    # IM-51: 직전 실행에서 이미 본 FRED 일간 관측값은 그때의 L·M을 유지(처음 보인 시점)
+    prev_path = os.path.join(a.out, a.job, "latest.csv")
+    I.FIRST_SEEN = a.job == "morning"
+    if a.job == "morning" and os.path.exists(prev_path):
+        with open(prev_path, encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                # 새 규칙으로 만든 행만 이어받는다(이전 규칙의 추정 L을 끌고 오지 않게)
+                if r.get("A") in {x[1] for x in I.FRED_DAILY} and "(IM-51)" in r.get("R", ""):
+                    I.PREV[(r["A"], r["C"])] = (r["L"], r["M"])
+
     res = I.Result()
     for name in JOBS[a.job]:
         fn = getattr(I, name)

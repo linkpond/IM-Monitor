@@ -60,7 +60,37 @@ FRED_DAILY = [
 ]
 
 
+# 직전 실행 결과의 (지표ID, 기준기간) → (L, M). run.py가 out/<job>/latest.csv에서 채운다(IM-51).
+PREV: dict[tuple[str, str], tuple[str, str]] = {}
+# 정기 아침 실행만 '처음 보인 시점'을 안다. 과거 창 대조(reconcile)는 최신 관측값에만 Updated를 쓴다.
+FIRST_SEEN = False
+
+
+def fred_daily_L(d: dt.date, hhmm: str, upd_ct: "dt.datetime | None",
+                 prev: "tuple[str, str] | None", have_prev_run: bool) -> tuple[str, str]:
+    """FRED 일간 지표 발표일시(IM-51, 2026-12-10 승인).
+
+    L = max(추정 게시 시각, 관측값이 처음 보인 실행의 FRED Updated 시각). ALFRED가 관측값의
+    최초 게시 시점(realtime_start)을 쓰는 방식과 같다 — 일주일치가 한꺼번에 게시되는 시리즈
+    (DCOILWTICO 등)에서 L이 실제 게시보다 이르게 잡히지 않게 한다.
+    - 직전 실행에 이미 있던 관측값: 그때의 L·M을 그대로(처음 보인 시점 유지).
+    - 새로 보인 관측값: 추정과 현재 Updated 중 늦은 쪽. Updated가 늦고 직전 실행이 있으면 M '시각'
+      (직전 실행과 이번 실행 사이에 게시됨), 직전 실행 기록이 없으면 상한값이라 M '추정'.
+    """
+    est = local_to_kst(next_us_business_day(d), hhmm, CT)
+    if prev:
+        return prev
+    if upd_ct:
+        u = upd_ct.astimezone(KST).strftime("%Y-%m-%d %H:%M")
+        if u > est:
+            return u, ("시각" if have_prev_run else "추정")
+        if u == est:
+            return u, "시각"
+    return est, "추정"
+
+
 def fred_daily(start: dt.date, end: dt.date, res: Result) -> None:
+    have_prev = bool(PREV)
     for sid, aid, J, K, hhmm in FRED_DAILY:
         try:
             obs = S.fred_csv(sid, start, end)
@@ -69,18 +99,22 @@ def fred_daily(start: dt.date, end: dt.date, res: Result) -> None:
             res.errors.append(f"{aid} {sid}: {e}")
             continue
         if not upd:
-            res.warnings.append(f"{aid} {sid}: 시리즈 페이지 Updated 표기를 못 찾음 — 모든 행 추정 시각. 주변: {S.last_updated_snippet.get(sid, '')}")
+            res.warnings.append(f"{aid} {sid}: 시리즈 페이지 Updated 표기를 못 찾음 — 새 관측값은 추정 시각. 주변: {S.last_updated_snippet.get(sid, '')}")
         upd_ct = S.parse_fred_updated(upd) if upd else None
         last = obs[-1][0] if obs else None
         for d, v in obs:
+            prev = PREV.get((aid, f"{d}"))
+            u = upd_ct if (FIRST_SEEN or d == last) else None
+            L, M = fred_daily_L(d, hhmm, u, prev, have_prev)
             pub = next_us_business_day(d)
-            if d == last and upd_ct and upd_ct.date() == pub:
-                L = upd_ct.astimezone(KST).strftime("%Y-%m-%d %H:%M")
-                M, R = "시각", f"FRED Updated {upd}"
+            est = local_to_kst(pub, hhmm, CT)
+            if prev:
+                why = "직전 실행에서 처음 보인 시점 유지"
+            elif L == est:
+                why = f"게시 시각 추정(IM-15): 다음 영업일 {hhmm} {tz_abbr(pub, CT)}"
             else:
-                L, M = local_to_kst(pub, hhmm, CT), "추정"
-                R = (f"FRED Updated {upd}. " if upd else "") + \
-                    f"게시 시각 추정(IM-15): 다음 영업일 {hhmm} {tz_abbr(pub, CT)}"
+                why = "처음 보인 실행의 FRED Updated(추정보다 늦음)"
+            R = (f"FRED Updated {upd}. " if upd else "") + f"L = max(추정, 처음 보인 Updated)(IM-51) — {why}"
             res.rows.append(Row("일간", aid, f"{d}", "시장가격", "확정", _num(v), J, K, L, M,
                                 "DS-M01", f"https://fred.stlouisfed.org/series/{sid}", R))
 
