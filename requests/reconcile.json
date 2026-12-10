@@ -1,6 +1,6 @@
 {
- "start": "2021-01-01",
+ "start": "2026-11-30",
  "end": "2026-12-09",
- "job": "probe5",
- "note": "probe5 NAV 재시도(SEC 403)"
+ "job": "reconcile",
+ "note": "기본값으로 되돌림(2026-12-11, probe5 정리 — 연구 데이터 수집은 Stock Trading Plan 소관, D-09). 이 파일을 push하면 수집 작업이 돈다 — 과거 창 대조가 필요할 때만 고칠 것"
 }
