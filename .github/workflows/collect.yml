@@ -1,14 +1,18 @@
 name: collect
 
 # 모니터 정형 소스 수집(IM-50). 결과 CSV를 저장소에 커밋하고, 지표 DB 기록은 Claude 예약 작업이 한다.
-# 시각: GitHub cron은 UTC 기준이고 수 분~수십 분 늦을 수 있다.
+# 시각: GitHub cron은 UTC 기준이고 최선 노력 방식이라 몇 시간 늦거나 빠질 수 있다(2026-12-10 3시간 18분 지연·1회 누락).
+# 그래서 아침·저녁 모두 두 번씩 둔다(IM-50, 사용자 승인 2026-12-10 16:53). 두 번째 실행은 같은 결과를 덮어쓸 뿐이고
+# 지표 DB 기록 단계가 중복을 거르며, FRED 일간 L은 첫 실행에서 정해진 값을 이어받는다(IM-51).
 #  - 아침 21:40 UTC 평일 = 06:40 KST(다음 날). FRED DGS10 게시(15:16 CT = 21:16 UTC, 서머타임 중 20:16 UTC) 뒤,
 #    Claude 아침 수집(18:10 ET = 23:10 UTC, 서머타임 중 22:10 UTC) 전.
 #  - 저녁 10:20 UTC 평일 = 19:20 KST. Claude 저녁 수집(19:40 KST) 전.
 on:
   schedule:
-    - cron: "40 21 * * 1-5"
-    - cron: "20 10 * * 1-5"
+    - cron: "40 21 * * 1-5"   # 아침 06:40 KST
+    - cron: "25 22 * * 1-5"   # 아침 보완 07:25 KST
+    - cron: "20 10 * * 1-5"   # 저녁 19:20 KST
+    - cron: "50 10 * * 1-5"   # 저녁 보완 19:50 KST
   workflow_dispatch:
     inputs:
       job:
@@ -46,7 +50,7 @@ jobs:
         id: pick
         run: |
           if [ "${{ github.event_name }}" = "schedule" ]; then
-            if [ "${{ github.event.schedule }}" = "40 21 * * 1-5" ]; then echo "job=morning" >> $GITHUB_OUTPUT; else echo "job=evening" >> $GITHUB_OUTPUT; fi
+            if [ "${{ github.event.schedule }}" = "40 21 * * 1-5" ] || [ "${{ github.event.schedule }}" = "25 22 * * 1-5" ]; then echo "job=morning" >> $GITHUB_OUTPUT; else echo "job=evening" >> $GITHUB_OUTPUT; fi
             echo "args=" >> $GITHUB_OUTPUT
           elif [ "${{ github.event_name }}" = "push" ]; then
             echo "job=reconcile" >> $GITHUB_OUTPUT
