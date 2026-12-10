@@ -106,7 +106,9 @@ def fred_daily(start: dt.date, end: dt.date, res: Result) -> None:
         last = obs[-1][0] if obs else None
         for d, v in obs:
             prev = PREV.get((aid, f"{d}"))
-            u = upd_ct if (FIRST_SEEN or d == last) else None
+            # 과거 구간을 나눠 받을 때 구간 끝 관측값에 현재 Updated가 붙지 않게, 끝일이 최근 10일 안일 때만(IM-53)
+            recent_end = (dt.date.today() - end).days <= 10
+            u = upd_ct if (FIRST_SEEN or (d == last and recent_end)) else None
             L, M = fred_daily_L(d, hhmm, u, prev, have_prev)
             pub = next_us_business_day(d)
             est = local_to_kst(pub, hhmm, CT)
