@@ -75,3 +75,12 @@ def test_im55_t10yie_same_day():
     assert fred_daily_L(D(2026, 12, 1), "=16:02", T(2026, 12, 2, 16, 2), None, True) == ("2026-12-03 07:02", "시각")
     # DGS10 등 기존 지표는 그대로 다음 영업일
     assert fred_pub(D(2026, 12, 4), "15:16") == (D(2026, 12, 7), "15:16")
+
+
+def test_recent_only_filter():
+    # 정기 실행 후보는 L이 창 시작일 뒤인 행만 — 지난달 월말 지수(L 11-30)는 12-11 실행(창 12-01~)에서 빠지고 새 발표는 남음
+    from types import SimpleNamespace as NS
+    from monitor.run import recent_only
+    rows = [NS(A="MAC-032", L="2026-11-30 15:30"), NS(A="MAC-043", L="2026-12-01 06:15"),
+            NS(A="MAC-054", L="2026-12-04 06:30"), NS(A="MAC-019", L="2026-12-11 08:00")]
+    assert [r.A for r in recent_only(rows, D(2026, 12, 1))] == ["MAC-054", "MAC-019"]

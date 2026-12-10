@@ -33,6 +33,11 @@ JOBS = {
 }
 
 
+def recent_only(rows, start: dt.date):
+    """L 날짜가 창 시작일보다 뒤인 행만(창 첫날 공개분은 앞선 실행들이 이미 냈음)."""
+    return [r for r in rows if r.L[:10] > f"{start}"]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--job", required=True, choices=JOBS)
@@ -69,6 +74,12 @@ def main(argv: list[str] | None = None) -> int:
     # 일별 운영 시작일 이전 날짜는 만들지 않는다(그 앞은 월말 백필 범위 — M1 1(b), IM-38)
     if a.job != "reconcile":
         res.rows = [r for r in res.rows if r.C >= SINCE.get(r.A, "")]
+    # 정기 실행(아침·저녁)은 관측 창 안에서 '새로 공개된' 행만 후보로 낸다: L(공개 시점) 날짜가 창 시작일 뒤인 행.
+    # 지난달 월말 지수·전월 PPI·지난 RMP 기간처럼 매일 같은 값이 다시 나오던 행이, 오래전에 기록돼
+    # 중복 확인 범위(끝 500행) 밖에 있는 기존 행과 겹쳐 다시 쓰이는 것을 막는다(2026-12-10, IM-49 후속).
+    # 기록값·L은 그대로 — 후보 범위만 줄임. 창(10일)보다 오래 빠진 값은 세션이 reconcile로 채운다.
+    if a.job in ("morning", "evening"):
+        res.rows = recent_only(res.rows, start)
     if a.only:
         keep = set(a.only.split(","))
         res.rows = [r for r in res.rows if r.A in keep]
