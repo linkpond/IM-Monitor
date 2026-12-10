@@ -157,6 +157,18 @@ def fred_liquidity(start: dt.date, end: dt.date, res: Result) -> None:
     except S.SourceError as e:
         res.errors.append(f"MAC-052 RRPONTSYD: {e}")
 
+    # MAC-072 상설 레포(SRF) 사용액 — 영업일 전부(0 포함), 당일 13:45 ET(오후 운영 마감 뒤 결과 게시)
+    try:
+        for d, v in S.fred_csv("RPONTTLD", start, end):
+            if d >= dt.date(2021, 7, 29):
+                res.rows.append(Row("일간", "MAC-072", f"{d}", "통계", "확정", _num(v), "USD", "십억",
+                                    local_to_kst(d, "13:45", ET), "추정", "DS-M01",
+                                    "https://fred.stlouisfed.org/series/RPONTTLD",
+                                    "FRED RPONTTLD(연준 익일물 레포 = 상설 레포 운영 SRF 오전·오후 합, 국채·기관채·MBS 담보 합, "
+                                    "원 출처 뉴욕 연준). 2021-07-29 SRF 시작일부터. L = 당일 13:45 ET(오후 운영 마감)"))
+    except S.SourceError as e:
+        res.errors.append(f"MAC-072 RPONTTLD: {e}")
+
     # MAC-054 TGA·MAC-055 지준 — 수요일 관측, 다음 날(목) 16:30 ET(H.4.1)
     for sid, aid, note in (("WTREGEN", "MAC-054", "재무부 일반계정 TGA, H.4.1 수요일 잔액"),
                            ("WRESBAL", "MAC-055", "예금기관 지준 잔고, H.4.1 주 평균, 수요일 끝 주")):
