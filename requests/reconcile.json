@@ -1,1 +1,1 @@
-{"start": "2003-01-01", "end": "2026-12-09", "job": "rates", "note": "MAC-073 T10YIE·MAC-074 DFII10 백필(IM-53). job 생략 시 reconcile"}
+{"start": "2003-01-01", "end": "2026-12-09", "job": "rates", "only": "MAC-073,MAC-074", "note": "MAC-073 T10YIE·MAC-074 DFII10 백필(IM-53). job 생략 시 reconcile, only 생략 시 전체"}

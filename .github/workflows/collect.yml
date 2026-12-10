@@ -54,7 +54,7 @@ jobs:
             echo "args=" >> $GITHUB_OUTPUT
           elif [ "${{ github.event_name }}" = "push" ]; then
             echo "job=$(python -c 'import json;print(json.load(open("requests/reconcile.json")).get("job","reconcile"))')" >> $GITHUB_OUTPUT
-            echo "args=--start $(python -c 'import json;print(json.load(open("requests/reconcile.json"))["start"])') --end $(python -c 'import json;print(json.load(open("requests/reconcile.json"))["end"])')" >> $GITHUB_OUTPUT
+            echo "args=--start $(python -c 'import json;print(json.load(open("requests/reconcile.json"))["start"])') --end $(python -c 'import json;print(json.load(open("requests/reconcile.json"))["end"])') $(python -c 'import json;o=json.load(open("requests/reconcile.json")).get("only");print("--only "+o if o else "")')" >> $GITHUB_OUTPUT
           else
             echo "job=${{ inputs.job }}" >> $GITHUB_OUTPUT
             A=""

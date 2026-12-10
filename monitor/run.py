@@ -40,6 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--end")
     ap.add_argument("--days", type=int, default=10, help="관측 창(일). 빠진 날짜를 다음 실행이 채우는 범위(P-IM-04)")
     ap.add_argument("--out", default="out")
+    ap.add_argument("--only", help="쉼표로 구분한 지표ID만 결과에 남김(긴 백필 결과 파일을 작게 — IM-53)")
     a = ap.parse_args(argv)
 
     today_kst = dt.datetime.now(tz=KST).date()
@@ -68,6 +69,9 @@ def main(argv: list[str] | None = None) -> int:
     # 일별 운영 시작일 이전 날짜는 만들지 않는다(그 앞은 월말 백필 범위 — M1 1(b), IM-38)
     if a.job != "reconcile":
         res.rows = [r for r in res.rows if r.C >= SINCE.get(r.A, "")]
+    if a.only:
+        keep = set(a.only.split(","))
+        res.rows = [r for r in res.rows if r.A in keep]
     n = now_kst()
     for r in res.rows:
         r.N = n
