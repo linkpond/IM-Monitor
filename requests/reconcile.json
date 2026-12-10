@@ -1,1 +1,1 @@
-{"start": "2026-10-01", "end": "2026-12-09", "note": "IM-50 과거 구간 대조"}
+{"start": "2021-07-29", "end": "2026-12-09", "job": "liquidity", "note": "MAC-072 SRF 사용액 백필(Stock Trading Plan TP-I-91 후속). job 생략 시 reconcile"}

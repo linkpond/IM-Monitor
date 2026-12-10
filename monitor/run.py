@@ -28,6 +28,7 @@ JOBS = {
     "evening": ("ecos_usdkrw", "trendforce_spot"),
     "reconcile": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw"),
     "reconcile2": ("nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month"),
+    "liquidity": ("fred_liquidity",),  # 유동성 지표만 긴 구간 백필(MAC-072 등)
 }
 
 
