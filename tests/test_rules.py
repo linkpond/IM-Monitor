@@ -39,3 +39,19 @@ def test_nfci_release():
 def test_sp500tr_l():
     # 지표 DB 일간 MAC-017 2026-12-04 → L 2026-12-05 07:30
     assert local_to_kst(D(2026, 12, 4), "17:30", ET) == "2026-12-05 07:30"
+
+
+def test_im51_fred_daily_L():
+    # IM-51: L = max(추정, 처음 보인 실행의 FRED Updated)
+    from monitor.indicators import fred_daily_L
+    T = lambda *a: dt.datetime(*a, tzinfo=CT)
+    # 평소: Updated(12-07 15:16 CST)가 추정과 같음 → 시각
+    assert fred_daily_L(D(2026, 12, 4), "15:16", T(2026, 12, 7, 15, 16), None, True) == ("2026-12-08 06:16", "시각")
+    # 일주일치 일괄 게시: 12-02 값이 12-09 15:16 CST Updated에 처음 보임 → 추정(12-04 06:16)이 아니라 12-10 06:16
+    assert fred_daily_L(D(2026, 12, 2), "15:16", T(2026, 12, 9, 15, 16), None, True) == ("2026-12-10 06:16", "시각")
+    # 직전 실행 기록 없음 → 상한값이라 M 추정
+    assert fred_daily_L(D(2026, 12, 2), "15:16", T(2026, 12, 9, 15, 16), None, False) == ("2026-12-10 06:16", "추정")
+    # 직전 실행에 이미 있던 관측값 → 그때 L·M 유지
+    assert fred_daily_L(D(2026, 12, 2), "15:16", T(2026, 12, 9, 15, 16), ("2026-12-04 06:16", "시각"), True) == ("2026-12-04 06:16", "시각")
+    # Updated가 추정보다 이르면(이전 관측이 최신일 때) 추정
+    assert fred_daily_L(D(2026, 12, 8), "15:16", T(2026, 12, 7, 15, 16), None, True) == ("2026-12-10 06:16", "추정")
