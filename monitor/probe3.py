@@ -68,9 +68,24 @@ def main() -> int:
     rec("cookie_070", lambda: post(o, "STATSCU0100000070BO", s, e))
     # ② 쿠키 없이 바로 POST
     o2 = opener(False)
-    rec("nocookie_060", lambda: post(o2, "STATSCU0100000060BO", s, e))
+    if OUT["main_page"]["ok"]:
+        rec("nocookie_060", lambda: post(o2, "STATSCU0100000060BO", s, e))
     # ③ 과거 구간(월말 대조용 — 2026-10-30·11-30 전후)
-    rec("cookie_070_hist", lambda: post(o, "STATSCU0100000070BO", "20261028", "20261102"))
+    if OUT["main_page"]["ok"] or OUT["cookie_060"]["ok"]:
+        rec("cookie_070_hist", lambda: post(o, "STATSCU0100000070BO", "20261028", "20261102"))
+
+    # ④ 원인 구분: DNS·TCP 연결(443·80)과 같은 협회 다른 호스트
+    import socket
+
+    def tcp(host, port):
+        ip = socket.gethostbyname(host)
+        t0 = time.time()
+        with socket.create_connection((ip, port), timeout=10):
+            return {"ip": ip, "ms": int((time.time() - t0) * 1000)}
+    rec("tcp_freesis_443", lambda: tcp("freesis.kofia.or.kr", 443))
+    rec("tcp_freesis_80", lambda: tcp("freesis.kofia.or.kr", 80))
+    rec("tcp_kofia_443", lambda: tcp("www.kofia.or.kr", 443))
+    rec("tcp_ecos_443", lambda: tcp("ecos.bok.or.kr", 443))
 
     os.makedirs("out/probe3", exist_ok=True)
     with open("out/probe3/latest.json", "w", encoding="utf-8") as f:
