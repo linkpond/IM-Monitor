@@ -2,5 +2,5 @@
  "start": "2021-01-01",
  "end": "2026-12-09",
  "job": "probe5",
- "note": "MAC-073·074 백필 분할(IM-53 — IMPORTDATA 크기 제한)"
+ "note": "probe5 NAV 재시도(SEC 403)"
 }

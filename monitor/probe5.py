@@ -17,7 +17,7 @@ import os
 import time
 import urllib.request
 
-UA = {"User-Agent": "IM-Monitor research access test linkpond@users.noreply.github.com"}
+UA = {"User-Agent": "linkpond research linkpond@users.noreply.github.com", "Accept-Encoding": "identity", "Host": ""}
 OUT = "out/probe5"
 BDC = ["ARCC", "MAIN", "FSK", "PSEC", "GBDC", "OBDC", "BXSL", "HTGC", "TSLX", "OCSL", "GAIN", "PFLT", "SLRC", "BBDC", "CGBD", "NMFC"]
 ETF = ["BKLN", "BIZD"]
@@ -83,8 +83,33 @@ def sec_nav(tickers: list[str]) -> tuple[list[list], dict]:
     return rows, info
 
 
+def nav_only() -> int:
+    s = json.load(open(f"{OUT}/latest.json")) if os.path.exists(f"{OUT}/latest.json") else {}
+    tries = {}
+    for ua in ("linkpond research linkpond@users.noreply.github.com",
+               "Mozilla/5.0 (compatible; linkpond-research/1.0; +mailto:linkpond@users.noreply.github.com)"):
+        UA["User-Agent"] = ua
+        UA.pop("Host", None)
+        try:
+            nav, ninfo = sec_nav(BDC)
+            with open(f"{OUT}/bdc_nav.csv", "w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["ticker", "period_end", "nav_per_share", "filed", "form", "fy", "fp", "unit"])
+                w.writerows(nav)
+            tries[ua] = ninfo
+            break
+        except Exception as e:  # noqa: BLE001
+            tries[ua] = {"error": str(e)[:160]}
+    s["nav_retry"] = tries
+    json.dump(s, open(f"{OUT}/latest.json", "w"), ensure_ascii=False, indent=1)
+    print(json.dumps(tries, ensure_ascii=False)[:2000])
+    return 0
+
+
 def main() -> int:
     os.makedirs(OUT, exist_ok=True)
+    if os.environ.get("PROBE_ONLY") == "nav" or True:
+        return nav_only()
     s: dict = {"run": dt.datetime.utcnow().isoformat() + "Z"}
     for sid in ("VIXCLS", "VXVCLS"):
         try:
