@@ -1,5 +1,5 @@
 {
- "run_utc": "2026-12-10T09:03:01",
+ "run_utc": "2026-12-10T09:07:09",
  "range": [
   "20261120",
   "20261210"
@@ -16,12 +16,20 @@
   "ok": false,
   "error": "URLError: <urlopen error timed out>"
  },
- "nocookie_060": {
+ "tcp_freesis_443": {
   "ok": false,
-  "error": "URLError: <urlopen error timed out>"
+  "error": "TimeoutError: timed out"
  },
- "cookie_070_hist": {
+ "tcp_freesis_80": {
   "ok": false,
-  "error": "URLError: <urlopen error timed out>"
+  "error": "TimeoutError: timed out"
+ },
+ "tcp_kofia_443": {
+  "ok": false,
+  "error": "TimeoutError: timed out"
+ },
+ "tcp_ecos_443": {
+  "ok": false,
+  "error": "TimeoutError: timed out"
  }
 }
