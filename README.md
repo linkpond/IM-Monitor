@@ -16,6 +16,7 @@ Google 자격 증명은 이 저장소에 두지 않는다. 지표 DB 쓰기는 C
 |---|---|---|---|
 | MAC-002 DGS10 · MAC-020 DCOILWTICO | FRED | 일간 | max(다음 미국 영업일 15:16 CT, 처음 보인 아침 실행의 FRED Updated)(IM-51) |
 | MAC-031 BAMLH0A0HYM2 | FRED | 일간 | max(다음 미국 영업일 09:30 CT, 처음 보인 Updated)(IM-51) |
+| MAC-073 T10YIE(10년 기대 인플레이션) · MAC-074 DFII10(10년 실질금리) | FRED | 일간 | max(다음 미국 영업일 15:16 CT, 처음 보인 Updated)(IM-51) — DGS10과 같음, 2003-01-02~ |
 | MAC-051 SOFR | FRED | 일간 | 다음 미국 영업일 08:00 ET |
 | MAC-050 IORB | FRED | 일간 | 값이 바뀐 적용일만, L = 적용일 |
 | MAC-052 역레포 | FRED | 일간 | 수요일 값만, 당일 13:15 ET |
