@@ -53,12 +53,12 @@ def _num(v: str) -> str:
 # ---------- FRED 일간 시장가격 (M1 1(b)) ----------
 
 FRED_DAILY = [
-    # id, 지표ID, J, K, 추정 게시 시각(시카고)
+    # id, 지표ID, J, K, 추정 게시 시각(시카고). 앞에 '='이 붙으면 관측일 당일 게시(휴일이면 다음 영업일), 없으면 다음 영업일
     ("DGS10", "MAC-002", "", "%", "15:16"),
     ("DCOILWTICO", "MAC-020", "USD", "1", "15:16"),
     ("BAMLH0A0HYM2", "MAC-031", "", "%", "09:30"),
     ("DFII10", "MAC-074", "", "%", "15:16"),   # 10년 실질금리(TIPS), H.15 — DGS10과 같은 게시(IM-53)
-    ("T10YIE", "MAC-073", "", "%", "15:16"),   # 10년 기대 인플레이션 = DGS10 − DFII10(FRED 계산, 같은 날 게시, IM-53)
+    ("T10YIE", "MAC-073", "", "%", "=16:02"),  # 10년 기대 인플레이션. 관측일 당일 16:02 CT 게시(ALFRED 같은 날 빈티지 12일 중 10일 — IM-55, 2026-12-10 승인)
 ]
 
 
@@ -66,6 +66,13 @@ FRED_DAILY = [
 PREV: dict[tuple[str, str], tuple[str, str]] = {}
 # 정기 아침 실행만 '처음 보인 시점'을 안다. 과거 창 대조(reconcile)는 최신 관측값에만 Updated를 쓴다.
 FIRST_SEEN = False
+
+
+def fred_pub(d: dt.date, spec: str) -> tuple[dt.date, str]:
+    """추정 게시일·시각(시카고). spec '=HH:MM'은 관측일 당일(영업일이 아니면 다음 영업일), 'HH:MM'은 다음 영업일."""
+    if spec.startswith("="):
+        return (d if is_us_business_day(d) else next_us_business_day(d)), spec[1:]
+    return next_us_business_day(d), spec
 
 
 def fred_daily_L(d: dt.date, hhmm: str, upd_ct: "dt.datetime | None",
@@ -79,7 +86,7 @@ def fred_daily_L(d: dt.date, hhmm: str, upd_ct: "dt.datetime | None",
     - 새로 보인 관측값: 추정과 현재 Updated 중 늦은 쪽. Updated가 늦고 직전 실행이 있으면 M '시각'
       (직전 실행과 이번 실행 사이에 게시됨), 직전 실행 기록이 없으면 상한값이라 M '추정'.
     """
-    est = local_to_kst(next_us_business_day(d), hhmm, CT)
+    est = local_to_kst(*fred_pub(d, hhmm), CT)
     if prev:
         return prev
     if upd_ct:
@@ -110,12 +117,12 @@ def fred_daily(start: dt.date, end: dt.date, res: Result) -> None:
             recent_end = (dt.date.today() - end).days <= 10
             u = upd_ct if (FIRST_SEEN or (d == last and recent_end)) else None
             L, M = fred_daily_L(d, hhmm, u, prev, have_prev)
-            pub = next_us_business_day(d)
-            est = local_to_kst(pub, hhmm, CT)
+            pub, hm = fred_pub(d, hhmm)
+            est = local_to_kst(pub, hm, CT)
             if prev:
                 why = "직전 실행에서 처음 보인 시점 유지"
             elif L == est:
-                why = f"게시 시각 추정(IM-15): 다음 영업일 {hhmm} {tz_abbr(pub, CT)}"
+                why = f"게시 시각 추정(IM-15): {'관측일 당일' if hhmm.startswith('=') else '다음 영업일'} {hm} {tz_abbr(pub, CT)}"
             else:
                 why = "처음 보인 실행의 FRED Updated(추정보다 늦음)"
             R = (f"FRED Updated {upd}. " if upd else "") + f"L = max(추정, 처음 보인 Updated)(IM-51) — {why}"

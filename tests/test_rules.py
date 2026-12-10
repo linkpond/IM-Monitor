@@ -61,3 +61,17 @@ def test_srf_l():
     # MAC-072 SRF 사용액: 2026-11-30(월, EST) → L 2026-12-01 03:45, 2026-07-01(EDT) → 2026-07-02 02:45
     assert local_to_kst(D(2026, 11, 30), "13:45", ET) == "2026-12-01 03:45"
     assert local_to_kst(D(2026, 7, 1), "13:45", ET) == "2026-07-02 02:45"
+
+
+def test_im55_t10yie_same_day():
+    # MAC-073 T10YIE: 관측일 당일 16:02 CT. 2026-12-09(수, CST) → 2026-12-10 07:02 KST
+    from monitor.indicators import fred_daily_L, fred_pub
+    assert fred_pub(D(2026, 12, 9), "=16:02") == (D(2026, 12, 9), "16:02")
+    assert fred_daily_L(D(2026, 12, 9), "=16:02", None, None, True) == ("2026-12-10 07:02", "추정")
+    # 휴일 관측이면 다음 영업일(11-26 추수감사절 → 11-27)
+    assert fred_pub(D(2026, 11, 26), "=16:02") == (D(2026, 11, 27), "16:02")
+    # 게시가 하루 늦은 날(12-01 사례): 처음 보인 Updated가 늦으면 그 시각(IM-51 max)
+    T = lambda *a: dt.datetime(*a, tzinfo=CT)
+    assert fred_daily_L(D(2026, 12, 1), "=16:02", T(2026, 12, 2, 16, 2), None, True) == ("2026-12-03 07:02", "시각")
+    # DGS10 등 기존 지표는 그대로 다음 영업일
+    assert fred_pub(D(2026, 12, 4), "15:16") == (D(2026, 12, 7), "15:16")
