@@ -92,5 +92,13 @@
  },
  "nav": {
   "error": "HTTP Error 403: Forbidden"
+ },
+ "nav_retry": {
+  "linkpond research linkpond@users.noreply.github.com": {
+   "error": "HTTP Error 403: Forbidden"
+  },
+  "Mozilla/5.0 (compatible; linkpond-research/1.0; +mailto:linkpond@users.noreply.github.com)": {
+   "error": "HTTP Error 403: Forbidden"
+  }
  }
 }
