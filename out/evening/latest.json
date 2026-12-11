@@ -1,14 +1,15 @@
 {
  "job": "evening",
- "run_kst": "2026-12-11 12:55",
+ "run_kst": "2026-12-11 19:41",
  "start": "2026-12-01",
  "end": "2026-12-11",
- "rows": 7,
+ "rows": 10,
+ "skip_yahoo": false,
  "by_id": {
-  "MAC-001": 7
+  "MAC-001": 8,
+  "SEMI-001": 1,
+  "SEMI-002": 1
  },
  "errors": [],
- "warnings": [
-  "SEMI-001·002: Last Update 2026-12-11 11:00(GMT+8) 장중 값 — 건너뜀"
- ]
+ "warnings": []
 }
