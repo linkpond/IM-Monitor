@@ -1,9 +1,10 @@
 {
  "job": "morning",
- "run_kst": "2026-12-11 09:08",
+ "run_kst": "2026-12-11 13:02",
  "start": "2026-12-01",
  "end": "2026-12-11",
- "rows": 77,
+ "rows": 67,
+ "skip_yahoo": true,
  "by_id": {
   "MAC-002": 7,
   "MAC-020": 6,
@@ -19,11 +20,10 @@
   "MAC-059": 1,
   "MAC-060": 1,
   "MAC-001": 7,
-  "MAC-019": 1,
-  "SEMI-001": 1,
-  "SEMI-002": 1,
-  "MAC-017": 8
+  "MAC-019": 1
  },
  "errors": [],
- "warnings": []
+ "warnings": [
+  "SEMI-001·002: Last Update 2026-12-11 11:00(GMT+8) 장중 값 — 건너뜀"
+ ]
 }
