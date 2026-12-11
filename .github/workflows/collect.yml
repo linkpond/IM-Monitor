@@ -1,22 +1,15 @@
 name: collect
 
-# 모니터 정형 소스 수집(IM-50). 결과 CSV를 저장소에 커밋하고, 지표 DB 기록은 Claude 예약 작업이 한다.
-# 시각: GitHub cron은 UTC 기준이고 최선 노력 방식이라 몇 시간 늦거나 빠질 수 있다(2026-12-09 저녁분 14시간 38분·아침분 12시간 16분 지연).
-# 그래서 아침·저녁 모두 두 번씩 둔다(IM-50, 사용자 승인 2026-12-10 16:53). 두 번째 실행은 같은 결과를 덮어쓸 뿐이고
-# 지표 DB 기록 단계가 중복을 거르며, FRED 일간 L은 첫 실행에서 정해진 값을 이어받는다(IM-51).
-#  - 아침 21:40 UTC 평일 = 06:40 KST(다음 날). FRED DGS10 게시(15:16 CT = 21:16 UTC, 서머타임 중 20:16 UTC) 뒤,
-#    Claude 아침 수집(18:10 ET = 23:10 UTC, 서머타임 중 22:10 UTC) 전.
-#  - 저녁 10:20 UTC 평일 = 19:20 KST. Claude 저녁 수집(19:40 KST) 전.
+# 모니터 정형 소스 수집(IM-50 → IM-57, 2026-12-11 사용자 승인 12:55).
+# 정기 실행(schedule)은 쓰지 않는다: GitHub schedule은 최선 노력 방식이라 12-09~12-11 예정 8회 중 2회만 12~17시간 늦게 돌고
+# 나머지는 돌지 않았다. 아침·저녁 수집은 Claude Code 프로젝트의 예약 작업이 스크립트를 직접 돌리고,
+# Anthropic 클라우드 IP에서 막히는 Yahoo만 이 워크플로를 실행 요청(workflow_dispatch, job=yahoo)해 out/yahoo로 받는다.
+# 수동 실행·과거 대조(reconcile)·접근 시험(probe)도 workflow_dispatch로.
 on:
-  schedule:
-    - cron: "40 21 * * 1-5"   # 아침 06:40 KST
-    - cron: "25 22 * * 1-5"   # 아침 보완 07:25 KST
-    - cron: "20 10 * * 1-5"   # 저녁 19:20 KST
-    - cron: "50 10 * * 1-5"   # 저녁 보완 19:50 KST
   workflow_dispatch:
     inputs:
       job:
-        description: "morning | evening | reconcile | probe"
+        description: "yahoo | morning | evening | reconcile | probe"
         required: true
         default: morning
       start:
