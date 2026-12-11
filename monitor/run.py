@@ -1,4 +1,8 @@
-"""실행: python -m monitor.run --job morning|evening|reconcile [--start YYYY-MM-DD --end YYYY-MM-DD]
+"""실행: python -m monitor.run --job morning|evening|yahoo|reconcile [--start YYYY-MM-DD --end YYYY-MM-DD] [--skip-yahoo]
+
+2026-12-11부터(IM-57) 아침·저녁 수집은 Claude Code 프로젝트의 예약 작업이 이 스크립트를 직접 돌린다
+(아침은 --skip-yahoo). Yahoo는 Anthropic 클라우드 IP에서 429로 막혀, 예약 작업이 GitHub Actions에
+'yahoo' 작업을 실행 요청(workflow_dispatch)하고 out/yahoo 결과를 받아 함께 기록한다.
 
 결과(저장소에 커밋됨)
   out/<job>/latest.csv                후보 행(시트, A~R 18열, 기록 단계가 읽는 파일 — 실행마다 덮어씀, 이전 결과는 git 이력)
@@ -30,7 +34,10 @@ JOBS = {
     "reconcile2": ("nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month"),
     "liquidity": ("fred_liquidity",),  # 유동성 지표만 긴 구간 백필(MAC-072 등)
     "rates": ("fred_daily",),  # FRED 일간 금리 긴 구간 백필(MAC-073·074 등)
+    # Yahoo만(MAC-017·MAC-032~044) — Claude 클라우드 IP는 Yahoo 429(2026-12-11 시험)라 GitHub Actions에서 실행 요청으로 돈다
+    "yahoo": ("yahoo_month_end", "yahoo_sp500tr"),
 }
+YAHOO_FUNCS = {"yahoo_month_end", "yahoo_sp500tr"}
 
 
 def recent_only(rows, start: dt.date):
@@ -45,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--end")
     ap.add_argument("--days", type=int, default=10, help="관측 창(일). 빠진 날짜를 다음 실행이 채우는 범위(P-IM-04)")
     ap.add_argument("--out", default="out")
+    ap.add_argument("--skip-yahoo", action="store_true", help="Yahoo 수집 함수를 빼고 실행(Claude 클라우드에서 — 'yahoo' 작업이 Actions에서 따로)")
     ap.add_argument("--only", help="쉼표로 구분한 지표ID만 결과에 남김(긴 백필 결과 파일을 작게 — IM-53)")
     a = ap.parse_args(argv)
 
@@ -65,6 +73,8 @@ def main(argv: list[str] | None = None) -> int:
 
     res = I.Result()
     for name in JOBS[a.job]:
+        if a.skip_yahoo and name in YAHOO_FUNCS:
+            continue
         fn = getattr(I, name)
         if name == "nfci":
             fn(start, end, today_et, res)
@@ -78,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     # 지난달 월말 지수·전월 PPI·지난 RMP 기간처럼 매일 같은 값이 다시 나오던 행이, 오래전에 기록돼
     # 중복 확인 범위(끝 500행) 밖에 있는 기존 행과 겹쳐 다시 쓰이는 것을 막는다(2026-12-10, IM-49 후속).
     # 기록값·L은 그대로 — 후보 범위만 줄임. 창(10일)보다 오래 빠진 값은 세션이 reconcile로 채운다.
-    if a.job in ("morning", "evening"):
+    if a.job in ("morning", "evening", "yahoo"):
         res.rows = recent_only(res.rows, start)
     if a.only:
         keep = set(a.only.split(","))
@@ -103,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
             w.writerow(HEADER)
             w.writerows(r.as_list() for r in sorted(res.rows, key=lambda r: (r.sheet, r.A, r.C, r.E, r.L)))
     summary = {"job": a.job, "run_kst": n, "start": f"{start}", "end": f"{end}", "rows": len(res.rows),
-               "by_id": {}, "errors": res.errors, "warnings": res.warnings}
+               "skip_yahoo": a.skip_yahoo, "by_id": {}, "errors": res.errors, "warnings": res.warnings}
     for r in res.rows:
         summary["by_id"][r.A] = summary["by_id"].get(r.A, 0) + 1
     with open(os.path.join(a.out, a.job, "latest.json"), "w", encoding="utf-8") as f:

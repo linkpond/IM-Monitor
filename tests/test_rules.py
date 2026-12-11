@@ -84,3 +84,11 @@ def test_recent_only_filter():
     rows = [NS(A="MAC-032", L="2026-11-30 15:30"), NS(A="MAC-043", L="2026-12-01 06:15"),
             NS(A="MAC-054", L="2026-12-04 06:30"), NS(A="MAC-019", L="2026-12-11 08:00")]
     assert [r.A for r in recent_only(rows, D(2026, 12, 1))] == ["MAC-054", "MAC-019"]
+
+
+def test_yahoo_split():
+    # IM-57: 아침은 --skip-yahoo로 Claude 클라우드에서, Yahoo는 'yahoo' 작업으로 Actions에서
+    from monitor.run import JOBS, YAHOO_FUNCS
+    assert set(JOBS["yahoo"]) == YAHOO_FUNCS
+    assert YAHOO_FUNCS <= set(JOBS["morning"])
+    assert not (set(JOBS["evening"]) & YAHOO_FUNCS)
