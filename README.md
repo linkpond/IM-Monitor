@@ -5,8 +5,9 @@ Industry & Macro Monitor(claude.ai 프로젝트)의 정형 소스 수집 스크�
 ## 역할 분담
 | 누가 | 무엇을 |
 |---|---|
-| 이 저장소(GitHub Actions) | API·CSV로 값이 나오는 지표를 받아 지표 DB 18열 형식의 **후보 행** CSV를 만들고 `out/`에 커밋. 실패하면 Issue |
-| Claude 예약 작업(모니터 아침·저녁 수집) | `out/<job>/latest.csv`를 받아 지표 DB에 없는 행만 추가(C0 5절 중복 확인), 실행로그 기록, 열린 Issue 확인·수정 |
+| 이 저장소(스크립트) | API·CSV로 값이 나오는 지표를 받아 지표 DB 18열 형식의 **후보 행** CSV를 만들고 `out/`에 커밋 |
+| Claude Code 예약 작업(모니터 아침·저녁 수집, 2026-12-11 IM-57) | 스크립트를 직접 실행해 `out/<job>/`를 커밋하고, 지표 DB에 없는 행만 추가(C0 5절 중복 확인), 실행로그 기록, 열린 Issue 확인·수정 |
+| GitHub Actions | Yahoo(MAC-017·032~044)만 — 예약 작업이 `workflow_dispatch job=yahoo`로 요청(정기 실행 없음). 실패하면 Issue |
 | Claude에 남는 수집 | 화면을 읽거나 문구를 해석하는 지표(DRAMeXchange, 실적 가이던스, ycharts, 관세청 등) |
 
 Google 자격 증명은 이 저장소에 두지 않는다. 지표 DB 쓰기는 Claude만 한다.
@@ -29,9 +30,15 @@ Google 자격 증명은 이 저장소에 두지 않는다. 지표 DB 쓰기는 C
 Q(수집 작업) = `모니터 스크립트`. N(수집일시) = 스크립트 실행 시각.
 
 ## 실행
-- 정기: `.github/workflows/collect.yml` — 아침 21:40 UTC(평일), 저녁 10:20 UTC(평일)
+- 정기: Claude Code 프로젝트 'Industry & Macro Monitor (Code)'의 예약 작업 — 아침 18:10 ET(미국 영업일), 저녁 19:40 KST(평일). GitHub 정기 실행은 2026-12-11 폐지(IM-57)
+- Yahoo: `.github/workflows/collect.yml` workflow_dispatch(job=yahoo)
 - 과거 구간 대조: `requests/reconcile.json`의 start·end를 바꿔 push → `out/reconcile/latest.csv`
 - 로컬: `python -m monitor.run --job morning`(외부 사이트 접속 필요), 테스트 `python -m pytest -q`
+
+## 지표 DB 사본 내보내기(IM-59, 2026-12-14)
+- `out/stp_cb1/latest.csv` — Stock Trading Plan CB-1 실제 기록용(STP TP-I-144). 저녁 수집 마지막 단계에서 지표 DB를 xlsx로 받아 `python -m monitor.export_stp --xlsx <파일>`로 만든다.
+- 대상: 시트 '일간'·'주기_MAC'의 MAC-002·017·019·020·026·027·028·029·032, 기준기간 2019-01 이후, 개정 행 포함 — 18열 그대로(첫 열 '시트'), 가공·파생값 없음.
+- 지표 DB의 **사본**이다. 원본은 지표 DB. 연구 기록용이며 판정·보고서 입력이 아니다(STP 쪽 D-09).
 
 ## 지킬 것
 - 시크릿·API 키를 저장소에 적지 않는다(ECOS는 공개 sample 키만 쓴다).
