@@ -1,12 +1,12 @@
 {
  "job": "yahoo",
- "run_kst": "2026-12-16 08:11",
- "start": "2026-12-06",
- "end": "2026-12-16",
- "rows": 7,
+ "run_kst": "2026-12-17 08:11",
+ "start": "2026-12-07",
+ "end": "2026-12-17",
+ "rows": 8,
  "skip_yahoo": false,
  "by_id": {
-  "MAC-017": 7
+  "MAC-017": 8
  },
  "errors": [],
  "warnings": []
