@@ -1,0 +1,14 @@
+{
+ "job": "yahoo_daily",
+ "run_kst": "2026-12-21 18:44",
+ "start": "2025-10-01",
+ "end": "2026-12-21",
+ "rows": 604,
+ "skip_yahoo": false,
+ "by_id": {
+  "MAC-032": 297,
+  "MAC-080": 307
+ },
+ "errors": [],
+ "warnings": []
+}
