@@ -92,3 +92,30 @@ def test_yahoo_split():
     assert set(JOBS["yahoo"]) == YAHOO_FUNCS
     assert YAHOO_FUNCS <= set(JOBS["morning"])
     assert not (set(JOBS["evening"]) & YAHOO_FUNCS)
+
+
+def test_im62_yahoo_daily(monkeypatch):
+    # IM-62: MAC-032 코스피(15:30 KST)·MAC-080 S&P 500 가격지수(17:30 ET) 거래일 종가, 마감 전 당일 값은 내지 않음.
+    # MAC-032는 월말 함수에서 빠져 같은 행이 두 번 후보로 나오지 않는다.
+    import json
+    from zoneinfo import ZoneInfo
+    from monitor import indicators as I
+    seoul, ny = ZoneInfo("Asia/Seoul"), ZoneInfo("America/New_York")
+
+    def chart(tz, days, closes):
+        ts = [int(dt.datetime.combine(d, dt.time(12), tz).timestamp()) for d in days]
+        return json.dumps({"chart": {"result": [{"timestamp": ts, "indicators": {"quote": [{"close": closes}]}}]}})
+
+    def fake_get(url):
+        if "KS11" in url:
+            return chart(seoul, [D(2026, 12, 17), D(2026, 12, 18)], [4100.5, None])
+        return chart(ny, [D(2026, 12, 17), D(2026, 12, 18)], [6800.0, 6810.25])
+
+    monkeypatch.setattr(I.S, "get", fake_get)
+    res = I.Result()
+    I.yahoo_daily(D(2026, 12, 15), D(2026, 12, 21), res)
+    got = {(r.A, r.C): (r.F, r.L, r.M) for r in res.rows}
+    assert got[("MAC-032", "2026-12-17")] == ("4100.50", "2026-12-17 15:30", "추정")
+    assert ("MAC-032", "2026-12-18") not in got          # 종가 없음(None)
+    assert got[("MAC-080", "2026-12-18")] == ("6810.25", "2026-12-19 07:30", "추정")
+    assert "MAC-032" in I.DAILY_IDS and "MAC-032" in {x[0] for x in I.INDICES}

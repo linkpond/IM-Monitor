@@ -27,17 +27,19 @@ SINCE = {"MAC-020": "2026-12-01", "MAC-031": "2026-12-01"}
 
 JOBS = {
     # 아침: FRED 일간·유동성·NFCI + 전날 원/달러(ECOS 아침 재시도와 같은 역할)
-    "morning": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw", "nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month", "trendforce_spot", "yahoo_sp500tr"),
+    "morning": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw", "nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month", "trendforce_spot", "yahoo_sp500tr", "yahoo_daily"),
     # 저녁: 그날 원/달러(ECOS 게시가 늦으면 다음 아침이 받음)
     "evening": ("ecos_usdkrw", "trendforce_spot"),
     "reconcile": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw"),
     "reconcile2": ("nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month"),
     "liquidity": ("fred_liquidity",),  # 유동성 지표만 긴 구간 백필(MAC-072 등)
     "rates": ("fred_daily",),  # FRED 일간 금리 긴 구간 백필(MAC-073·074 등)
-    # Yahoo만(MAC-017·MAC-032~044) — Claude 클라우드 IP는 Yahoo 429(2026-12-11 시험)라 GitHub Actions에서 실행 요청으로 돈다
-    "yahoo": ("yahoo_month_end", "yahoo_sp500tr"),
+    # Yahoo만(MAC-017·MAC-032~044·MAC-080) — Claude 클라우드 IP는 Yahoo 429(2026-12-11 시험)라 GitHub Actions에서 실행 요청으로 돈다
+    "yahoo": ("yahoo_month_end", "yahoo_sp500tr", "yahoo_daily"),
+    # 일별 가격지수(MAC-032·MAC-080) 긴 구간 백필 — 세션이 --start/--end로(IM-62)
+    "yahoo_daily": ("yahoo_daily",),
 }
-YAHOO_FUNCS = {"yahoo_month_end", "yahoo_sp500tr"}
+YAHOO_FUNCS = {"yahoo_month_end", "yahoo_sp500tr", "yahoo_daily"}
 
 
 def recent_only(rows, start: dt.date):

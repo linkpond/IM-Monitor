@@ -335,6 +335,8 @@ def yahoo_month_end(start: dt.date, end: dt.date, res: Result) -> None:
     p1 = int(dt.datetime(start.year, start.month, 1).timestamp()) - 86400 * 7
     p2 = int(dt.datetime.combine(end, dt.time()).timestamp()) + 86400 * 2
     for aid, sym, tzname, close in INDICES:
+        if aid in DAILY_IDS:
+            continue  # 2026-12-21 IM-62: 일별로 기록하는 지표는 yahoo_daily가 낸다(같은 행 중복 후보 방지)
         tz = ZoneInfo(tzname)
         url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{sym.replace('^', '%5E')}"
                f"?period1={p1}&period2={p2}&interval=1d")
@@ -358,6 +360,48 @@ def yahoo_month_end(start: dt.date, end: dt.date, res: Result) -> None:
                                 local_to_kst(day, close, tz), "추정", "DS-M20",
                                 f"https://finance.yahoo.com/quote/{sym.replace('^', '%5E')}/history/",
                                 f"Yahoo chart API {sym} 월말 거래일 종가(스크립트). L = 거래소 마감({tzname} {close}) 추정"))
+
+
+# ---------- 2026-12-21 IM-62(Stock Trading Plan 요청, 사용자 승인 18:42): 일별 가격지수 종가 ----------
+# 지표ID, Yahoo 심볼, 거래소 시간대, 마감 시각(종가가 확정되는 현지 시각), L 현지 시각(M 추정)
+DAILY = [
+    ("MAC-032", "^KS11", "Asia/Seoul", "15:30", "15:30"),          # 월말 기록 → 일별 기록으로 확대(같은 시리즈·같은 L 규칙)
+    ("MAC-080", "^GSPC", "America/New_York", "16:15", "17:30"),    # S&P 500 가격지수 — MAC-017(TR)과 같은 L 규칙(17:30 ET 추정)
+]
+DAILY_IDS = {x[0] for x in DAILY}
+
+
+def yahoo_daily(start: dt.date, end: dt.date, res: Result) -> None:
+    """MAC-032 코스피·MAC-080 S&P 500 가격지수 거래일 종가. 현지 마감 전의 당일 값(장중·잠정)은 내지 않는다."""
+    import json
+    from zoneinfo import ZoneInfo
+    p1 = int(dt.datetime.combine(start, dt.time()).timestamp()) - 86400 * 3
+    p2 = int(dt.datetime.combine(end, dt.time()).timestamp()) + 86400 * 2
+    for aid, sym, tzname, close, ltime in DAILY:
+        tz = ZoneInfo(tzname)
+        url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{sym.replace('^', '%5E')}"
+               f"?period1={p1}&period2={p2}&interval=1d")
+        try:
+            d = json.loads(S.get(url))["chart"]["result"][0]
+            ts, cl = d["timestamp"], d["indicators"]["quote"][0]["close"]
+        except (S.SourceError, KeyError, IndexError, TypeError, ValueError) as e:
+            res.errors.append(f"{aid} {sym}: {e}")
+            continue
+        now_local = dt.datetime.now(tz)
+        seen = set()
+        for t, c in zip(ts, cl):
+            if c is None:
+                continue
+            day = dt.datetime.fromtimestamp(t, tz).date()
+            if day < start or day > end or day in seen:
+                continue
+            if day > now_local.date() or (day == now_local.date() and now_local.strftime("%H:%M") < close):
+                continue  # 장중·마감 전 잠정치
+            seen.add(day)
+            res.rows.append(Row("일간", aid, f"{day}", "시장가격", "확정", f"{c:.2f}", "", "pt",
+                                local_to_kst(day, ltime, tz), "추정", "DS-M20",
+                                f"https://finance.yahoo.com/quote/{sym.replace('^', '%5E')}/history/",
+                                f"Yahoo chart API {sym} 거래일 종가(스크립트, IM-62). L = {tzname} {ltime} 추정"))
 
 
 def fred_ppi(start: dt.date, end: dt.date, res: Result) -> None:
