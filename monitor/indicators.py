@@ -368,12 +368,14 @@ def yahoo_month_end(start: dt.date, end: dt.date, res: Result) -> None:
 DAILY = [
     ("MAC-032", "^KS11", "Asia/Seoul", "15:30", "15:30"),          # 월말 기록 → 일별 기록으로 확대(같은 시리즈·같은 L 규칙)
     ("MAC-080", "^GSPC", "America/New_York", "16:15", "17:30"),    # S&P 500 가격지수 — MAC-017(TR)과 같은 L 규칙(17:30 ET 추정)
+    ("MAC-108", "^KQ11", "Asia/Seoul", "15:30", "15:30"),          # 코스닥 — MAC-032와 같은 L 규칙(IM-65, 사용자 지시 2026-12-23 21:22)
+    ("MAC-109", "^IXIC", "America/New_York", "16:15", "17:30"),    # 나스닥 종합 가격지수 — MAC-080과 같은 L 규칙(IM-65)
 ]
 DAILY_IDS = {x[0] for x in DAILY}
 
 
 def yahoo_daily(start: dt.date, end: dt.date, res: Result) -> None:
-    """MAC-032 코스피·MAC-080 S&P 500 가격지수 거래일 종가. 현지 마감 전의 당일 값(장중·잠정)은 내지 않는다."""
+    """MAC-032 코스피·MAC-080 S&P 500·MAC-108 코스닥·MAC-109 나스닥 종합 가격지수 거래일 종가. 현지 마감 전의 당일 값(장중·잠정)은 내지 않는다."""
     import json
     from zoneinfo import ZoneInfo
     p1 = int(dt.datetime.combine(start, dt.time()).timestamp()) - 86400 * 3
