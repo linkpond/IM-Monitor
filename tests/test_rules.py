@@ -169,3 +169,12 @@ def test_fred_month_long_gap_and_bad_response(tmp_path, monkeypatch):
     assert len(res.errors) == 1 and "MAC-081" in res.errors[0]
     out = run.recent_only(res.rows, start)
     assert [(r.C, r.L) for r in out] == [("2026-11", "2026-12-04 22:44")] and len(out[0].as_list()) == 19
+
+
+def test_fred_csv_rejects_non_number(monkeypatch):
+    import datetime as dt
+    import pytest
+    from monitor import sources as S
+    monkeypatch.setattr(S, "get", lambda u: "observation_date,X\n2026-11-01,#N/A\n")
+    with pytest.raises(S.SourceError):
+        S.fred_csv("X", dt.date(2026, 1, 1), dt.date(2026, 12, 1))

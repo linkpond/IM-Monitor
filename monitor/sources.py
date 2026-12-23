@@ -54,6 +54,10 @@ def fred_csv(series: str, start: dt.date, end: dt.date) -> list[tuple[dt.date, s
     for r in rows[1:]:
         if len(r) < 2 or r[1] in (".", ""):
             continue
+        try:
+            float(r[1])
+        except ValueError as e:
+            raise SourceError(f"FRED {series}: 숫자가 아닌 값 {r[:2]}") from e
         out.append((dt.date.fromisoformat(r[0]), r[1]))
     return out
 
