@@ -562,7 +562,7 @@ def read_month_state(path: str) -> dict:
 def fred_month(start: dt.date, end: dt.date, res: Result) -> None:
     """직전 실행까지 본 값(state)과 비교해 새 기간은 E 확정, 값이 바뀐 지난 기간은 E 개정 행으로 낸다(C0 2절 원칙 5).
     L = 새 값이 처음 보인 실행의 FRED Updated 시각(못 읽으면 조회 시각, M 수집기준). 같은 값은 state의 L을 유지하고,
-    관측 창(run.recent_only, 10일) 안의 행만 후보로 다시 나간다. state가 비어 있으면 오류(백필 없이 과거를 새 값으로 내지 않음)."""
+    관측 창(run.recent_only, 10일) 안의 행만 후보로 다시 나간다(백필 행은 제외). state가 비어 있으면 오류(백필 없이 과거를 새 값으로 내지 않음)."""
     import csv
     from .timeutil import now_kst
     st = read_month_state(MONTH_STATE)
@@ -595,7 +595,7 @@ def fred_month(start: dt.date, end: dt.date, res: Result) -> None:
                                     R=(f"FRED {sid}. Updated {upd}" if upd else f"FRED {sid}. Updated 못 읽음 — L = 조회 시각")
                                       + (f". 이전 값 {old['F']}" if old else "") + " (IM-65)")
         for (a, c), r in st.items():
-            if a == aid:
+            if a == aid and "백필" not in r["R"]:   # 세션이 이미 적재한 과거 값은 후보로 다시 내지 않는다(중복 방지)
                 res.rows.append(Row("주기_MAC", aid, c, D, r["E"], r["F"], J, K, r["L"], r["M"], "DS-M01",
                                     f"https://fred.stlouisfed.org/series/{sid}", r["R"]))
     with open(MONTH_STATE, "w", encoding="utf-8", newline="") as f:

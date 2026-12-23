@@ -132,7 +132,7 @@ def test_fred_month_new_and_revised(tmp_path, monkeypatch):
     with open(p, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, ["A", "C", "F", "E", "L", "M", "R"]); w.writeheader()
         for c, v in (("2026-09", "4.1"), ("2026-10", "4.2")):
-            w.writerow(dict(A="MAC-082", C=c, F=v, E="개정", L="2026-12-23", M="수집기준", R=""))
+            w.writerow(dict(A="MAC-082", C=c, F=v, E="개정", L="2026-12-23", M="수집기준", R="백필" if c == "2026-09" else ""))
     monkeypatch.setattr(I, "MONTH_STATE", str(p))
     monkeypatch.setattr(I, "FRED_MONTH", [x for x in I.FRED_MONTH if x[0] == "UNRATE"])
     monkeypatch.setattr(S, "fred_csv", lambda *a: [(dt.date(2026, 9, 1), "4.10"), (dt.date(2026, 10, 1), "4.3"), (dt.date(2026, 11, 1), "4.0")])
@@ -140,7 +140,7 @@ def test_fred_month_new_and_revised(tmp_path, monkeypatch):
     res = I.Result(); I.fred_month(dt.date(2027, 1, 1), dt.date(2027, 1, 9), res)
     assert not res.errors
     got = {r.C: (r.E, r.F, r.L) for r in res.rows}
-    assert got == {"2026-09": ("개정", "4.1", "2026-12-23"), "2026-10": ("개정", "4.3", "2027-01-08 22:44"), "2026-11": ("확정", "4.0", "2027-01-08 22:44")}
+    assert got == {"2026-10": ("개정", "4.3", "2027-01-08 22:44"), "2026-11": ("확정", "4.0", "2027-01-08 22:44")}
     res2 = I.Result(); I.fred_month(dt.date(2027, 1, 2), dt.date(2027, 1, 10), res2)
     assert {r.C: r.L for r in res2.rows} == {c: v[2] for c, v in got.items()}
 
