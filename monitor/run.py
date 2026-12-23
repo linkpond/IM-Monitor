@@ -27,7 +27,7 @@ SINCE = {"MAC-020": "2026-12-01", "MAC-031": "2026-12-01"}
 
 JOBS = {
     # 아침: FRED 일간·유동성·NFCI + 전날 원/달러(ECOS 아침 재시도와 같은 역할)
-    "morning": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw", "nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month", "trendforce_spot", "yahoo_sp500tr", "yahoo_daily"),
+    "morning": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw", "nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month", "trendforce_spot", "yahoo_sp500tr", "yahoo_daily", "fred_month"),
     # 저녁: 그날 원/달러(ECOS 게시가 늦으면 다음 아침이 받음)
     "evening": ("ecos_usdkrw", "trendforce_spot"),
     "reconcile": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw"),
@@ -35,7 +35,10 @@ JOBS = {
     "liquidity": ("fred_liquidity",),  # 유동성 지표만 긴 구간 백필(MAC-072 등)
     "rates": ("fred_daily",),  # FRED 일간 금리 긴 구간 백필(MAC-073·074 등)
     # Yahoo만(MAC-017·MAC-032~044·MAC-080) — Claude 클라우드 IP는 Yahoo 429(2026-12-11 시험)라 GitHub Actions에서 실행 요청으로 돈다
-    "yahoo": ("yahoo_month_end", "yahoo_sp500tr", "yahoo_daily"),
+    # + MAC-107 CAPE(multpl.com, IM-65) — 같은 이유로 Actions에서
+    "yahoo": ("yahoo_month_end", "yahoo_sp500tr", "yahoo_daily", "multpl_cape"),
+    "cape": ("multpl_cape",),  # CAPE 긴 구간 백필·접근 시험(IM-65)
+    "fred_month": ("fred_month",),  # 월·분기 거시지표만 접근 시험(IM-65) — 상태 파일은 morning과 함께 씀
     # 일별 가격지수(MAC-032·MAC-080) 긴 구간 백필 — 세션이 --start/--end로(IM-62)
     "yahoo_daily": ("yahoo_daily",),
 }

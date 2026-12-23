@@ -121,3 +121,30 @@ def test_im62_yahoo_daily(monkeypatch):
     assert not any("MAC-080" in w and "비어" in w for w in res.warnings)
     assert got[("MAC-080", "2026-12-18")] == ("6810.25", "2026-12-19 07:30", "추정")
     assert "MAC-032" in I.DAILY_IDS and "MAC-032" in {x[0] for x in I.INDICES}
+
+
+def test_fred_month_new_and_revised(tmp_path, monkeypatch):
+    """IM-65: 새 기간은 확정, 바뀐 값은 개정, 같은 값은 L 유지."""
+    import csv
+    import datetime as dt
+    from monitor import indicators as I, sources as S
+    p = tmp_path / "s.csv"
+    with open(p, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, ["A", "C", "F", "E", "L", "M", "R"]); w.writeheader()
+        for c, v in (("2026-09", "4.1"), ("2026-10", "4.2")):
+            w.writerow(dict(A="MAC-082", C=c, F=v, E="개정", L="2026-12-23", M="수집기준", R=""))
+    monkeypatch.setattr(I, "MONTH_STATE", str(p))
+    monkeypatch.setattr(I, "FRED_MONTH", [x for x in I.FRED_MONTH if x[0] == "UNRATE"])
+    monkeypatch.setattr(S, "fred_csv", lambda *a: [(dt.date(2026, 9, 1), "4.10"), (dt.date(2026, 10, 1), "4.3"), (dt.date(2026, 11, 1), "4.0")])
+    monkeypatch.setattr(S, "fred_updated", lambda s: "Jan 8, 2027 7:44 AM CST")
+    res = I.Result(); I.fred_month(dt.date(2027, 1, 1), dt.date(2027, 1, 9), res)
+    assert not res.errors
+    got = {r.C: (r.E, r.F, r.L) for r in res.rows}
+    assert got == {"2026-09": ("개정", "4.1", "2026-12-23"), "2026-10": ("개정", "4.3", "2027-01-08 22:44"), "2026-11": ("확정", "4.0", "2027-01-08 22:44")}
+    res2 = I.Result(); I.fred_month(dt.date(2027, 1, 2), dt.date(2027, 1, 10), res2)
+    assert {r.C: r.L for r in res2.rows} == {c: v[2] for c, v in got.items()}
+
+
+def test_cape_parse():
+    from monitor.indicators import parse_cape
+    assert parse_cape("<tr><td>Dec 22, 2026</td><td>&#x2002; 38.41</td></tr><tr><td>Dec 1, 2026</td><td> 38.33</td></tr>")[1][1] == "38.33"

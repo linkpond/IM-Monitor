@@ -523,3 +523,110 @@ def yahoo_sp500tr(start: dt.date, end: dt.date, res: Result) -> None:
                             "https://finance.yahoo.com/quote/%5ESP500TR/history/",
                             "Yahoo chart API ^SP500TR 정규장 종가(스크립트, 주 소스 2026-12-09 ycharts에서 교체 IM-50). "
                             "L = 종가 확정 약 17:30 ET 추정"))
+
+
+# ---------- 2026-12-23 IM-65(Stock Trading Plan 요청, 사용자 승인 20:55): 주간 보고 '시장 위험' 칸 입력 ----------
+# FRED ID, 지표ID, 주기(M·Q·W), D 자료유형, J, K. 값은 FRED 원값 그대로 — 증감률·평균·판정은 사용처(STP)가 계산한다.
+FRED_MONTH = [
+    ("UEMPMEAN", "MAC-081", "M", "통계", "", "주"), ("UNRATE", "MAC-082", "M", "통계", "", "%"),
+    ("PAYEMS", "MAC-083", "M", "통계", "", "천 명"), ("ICSA", "MAC-084", "W", "통계", "", "1"),
+    ("AHETPI", "MAC-085", "M", "통계", "USD", "/시간"), ("ULCNFB", "MAC-086", "Q", "통계", "", "지수"),
+    ("CPIAUCSL", "MAC-087", "M", "통계", "", "지수"), ("CPILFESL", "MAC-088", "M", "통계", "", "지수"),
+    ("CUSR0000SAS", "MAC-089", "M", "통계", "", "지수"), ("INDPRO", "MAC-090", "M", "통계", "", "지수"),
+    ("TCU", "MAC-091", "M", "통계", "", "%"), ("CMRMTSPL", "MAC-092", "M", "통계", "USD", "백만"),
+    ("W875RX1", "MAC-093", "M", "통계", "USD", "십억"), ("PERMIT", "MAC-094", "M", "통계", "", "천"),
+    ("BSCICP02USM460S", "MAC-095", "M", "통계", "", "지수"), ("CP", "MAC-096", "Q", "통계", "USD", "십억"),
+    ("BUSLOANS", "MAC-097", "M", "통계", "USD", "십억"), ("TOTALSL", "MAC-098", "M", "통계", "USD", "백만"),
+    ("PI", "MAC-099", "M", "통계", "USD", "십억"), ("M2SL", "MAC-100", "M", "통계", "USD", "십억"),
+    ("BOGZ1FL663067003Q", "MAC-101", "Q", "통계", "USD", "백만"), ("GS10", "MAC-102", "M", "시장가격", "", "%"),
+    ("TB3MS", "MAC-103", "M", "시장가격", "", "%"), ("BAA", "MAC-104", "M", "시장가격", "", "%"),
+    ("MPRIME", "MAC-105", "M", "시장가격", "", "%"), ("WTISPLC", "MAC-106", "M", "시장가격", "USD", "1"),
+]
+MONTH_STATE = "out/morning/fred_month_state.csv"   # 이미 본 값(지표ID·기준기간·값·상태·L·M·R). 아침 작업이 out/morning을 함께 커밋한다
+MONTH_WINDOW = 30                                  # 개정을 살피는 관측 창(달)
+
+
+def period_of(d: dt.date, freq: str) -> str:
+    return f"{d}" if freq == "W" else f"{d.year}Q{(d.month + 2) // 3}" if freq == "Q" else f"{d:%Y-%m}"
+
+
+def read_month_state(path: str) -> dict:
+    import csv
+    import os
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8", newline="") as f:
+        return {(r["A"], r["C"]): r for r in csv.DictReader(f)}
+
+
+def fred_month(start: dt.date, end: dt.date, res: Result) -> None:
+    """직전 실행까지 본 값(state)과 비교해 새 기간은 E 확정, 값이 바뀐 지난 기간은 E 개정 행으로 낸다(C0 2절 원칙 5).
+    L = 새 값이 처음 보인 실행의 FRED Updated 시각(못 읽으면 조회 시각, M 수집기준). 같은 값은 state의 L을 유지하고,
+    관측 창(run.recent_only, 10일) 안의 행만 후보로 다시 나간다. state가 비어 있으면 오류(백필 없이 과거를 새 값으로 내지 않음)."""
+    import csv
+    from .timeutil import now_kst
+    st = read_month_state(MONTH_STATE)
+    if not st:
+        res.errors.append(f"MAC-081~106: {MONTH_STATE} 없음 — 세션이 백필 상태 파일을 다시 만들어야 함")
+        return
+    since = dt.date(end.year, end.month, 1)
+    for _ in range(MONTH_WINDOW):
+        since = (since - dt.timedelta(days=1)).replace(day=1)
+    for sid, aid, freq, D, J, K in FRED_MONTH:
+        try:
+            obs = S.fred_csv(sid, since, end)
+        except S.SourceError as e:
+            res.errors.append(f"{aid} {sid}: {e}")
+            continue
+        if not obs:
+            res.errors.append(f"{aid} {sid}: 관측값 없음")
+            continue
+        diff = [(period_of(d, freq), v) for d, v in obs
+                if (aid, period_of(d, freq)) not in st or abs(float(st[(aid, period_of(d, freq))]["F"]) - float(v)) > 1e-9 * max(1, abs(float(v)))]
+        if diff:
+            try:
+                upd = S.fred_updated(sid)
+            except S.SourceError:
+                upd = None
+            L = S.parse_fred_updated(upd).astimezone(KST).strftime("%Y-%m-%d %H:%M") if upd else now_kst()
+            for c, v in diff:
+                old = st.get((aid, c))
+                st[(aid, c)] = dict(A=aid, C=c, F=_num(v), E="개정" if old else "확정", L=L, M="시각" if upd else "수집기준",
+                                    R=(f"FRED {sid}. Updated {upd}" if upd else f"FRED {sid}. Updated 못 읽음 — L = 조회 시각")
+                                      + (f". 이전 값 {old['F']}" if old else "") + " (IM-65)")
+        for (a, c), r in st.items():
+            if a == aid:
+                res.rows.append(Row("주기_MAC", aid, c, D, r["E"], r["F"], J, K, r["L"], r["M"], "DS-M01",
+                                    f"https://fred.stlouisfed.org/series/{sid}", r["R"]))
+    with open(MONTH_STATE, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, ["A", "C", "F", "E", "L", "M", "R"])
+        w.writeheader()
+        w.writerows(st[k] for k in sorted(st))
+
+
+CAPE_URL = "https://www.multpl.com/shiller-pe/table/by-month"
+
+
+def parse_cape(page: str) -> list[tuple[dt.date, str]]:
+    import html as _h
+    import re
+    t = re.sub(r"\s+", " ", _h.unescape(re.sub(r"<[^>]+>", " ", page)))
+    return [(dt.datetime.strptime(a, "%b %d, %Y").date(), v)
+            for a, v in re.findall(r"([A-Z][a-z]{2} \d{1,2}, \d{4})\W{0,12}?(\d{1,2}\.\d{1,2})(?!\d)", t)]
+
+
+def multpl_cape(start: dt.date, end: dt.date, res: Result) -> None:
+    """MAC-107 S&P 500 장기 PER(CAPE, Shiller) 월값. 끝난 달의 최신 1개만, L = 조회 시각(공개 시점 상한)."""
+    from .timeutil import now_kst
+    try:
+        rows = parse_cape(S.get(CAPE_URL))
+    except (S.SourceError, ValueError) as e:
+        res.errors.append(f"MAC-107 CAPE: {e}")
+        return
+    done = sorted((d, v) for d, v in rows if d.day == 1 and (d.year, d.month) < (end.year, end.month))
+    if not done:
+        res.errors.append("MAC-107 CAPE: 표에서 끝난 달 값을 못 읽음(형식 변경 가능)")
+        return
+    for d, v in done[-1:] if (end - start).days <= 31 else [x for x in done if x[0] >= start]:
+        res.rows.append(Row("주기_MAC", "MAC-107", f"{d:%Y-%m}", "시장가격", "확정", _num(v), "", "배", now_kst(), "수집기준",
+                            "—", CAPE_URL, "multpl.com Shiller PE(원 출처 Robert Shiller) 월값. L = 조회 시각(IM-65)"))
