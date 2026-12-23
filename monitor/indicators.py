@@ -603,30 +603,3 @@ def fred_month(start: dt.date, end: dt.date, res: Result) -> None:
         w.writeheader()
         w.writerows(st[k] for k in sorted(st))
 
-
-CAPE_URL = "https://www.multpl.com/shiller-pe/table/by-month"
-
-
-def parse_cape(page: str) -> list[tuple[dt.date, str]]:
-    import html as _h
-    import re
-    t = re.sub(r"\s+", " ", _h.unescape(re.sub(r"<[^>]+>", " ", page)))
-    return [(dt.datetime.strptime(a, "%b %d, %Y").date(), v)
-            for a, v in re.findall(r"([A-Z][a-z]{2} \d{1,2}, \d{4})\W{0,12}?(\d{1,2}\.\d{1,2})(?!\d)", t)]
-
-
-def multpl_cape(start: dt.date, end: dt.date, res: Result) -> None:
-    """MAC-107 S&P 500 장기 PER(CAPE, Shiller) 월값. 끝난 달의 최신 1개만, L = 조회 시각(공개 시점 상한)."""
-    from .timeutil import now_kst
-    try:
-        rows = parse_cape(S.get(CAPE_URL))
-    except (S.SourceError, ValueError) as e:
-        res.errors.append(f"MAC-107 CAPE: {e}")
-        return
-    done = sorted((d, v) for d, v in rows if d.day == 1 and (d.year, d.month) < (end.year, end.month))
-    if not done:
-        res.errors.append("MAC-107 CAPE: 표에서 끝난 달 값을 못 읽음(형식 변경 가능)")
-        return
-    for d, v in done[-1:] if (end - start).days <= 31 else [x for x in done if x[0] >= start]:
-        res.rows.append(Row("주기_MAC", "MAC-107", f"{d:%Y-%m}", "시장가격", "확정", _num(v), "", "배", now_kst(), "수집기준",
-                            "—", CAPE_URL, "multpl.com Shiller PE(원 출처 Robert Shiller) 월값. L = 조회 시각(IM-65)"))

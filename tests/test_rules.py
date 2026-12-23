@@ -144,7 +144,3 @@ def test_fred_month_new_and_revised(tmp_path, monkeypatch):
     res2 = I.Result(); I.fred_month(dt.date(2027, 1, 2), dt.date(2027, 1, 10), res2)
     assert {r.C: r.L for r in res2.rows} == {c: v[2] for c, v in got.items()}
 
-
-def test_cape_parse():
-    from monitor.indicators import parse_cape
-    assert parse_cape("<tr><td>Dec 22, 2026</td><td>&#x2002; 38.41</td></tr><tr><td>Dec 1, 2026</td><td> 38.33</td></tr>")[1][1] == "38.33"
