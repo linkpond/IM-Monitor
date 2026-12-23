@@ -117,5 +117,7 @@ def test_im62_yahoo_daily(monkeypatch):
     got = {(r.A, r.C): (r.F, r.L, r.M) for r in res.rows}
     assert got[("MAC-032", "2026-12-17")] == ("4100.50", "2026-12-17 15:30", "추정")
     assert ("MAC-032", "2026-12-18") not in got          # 종가 없음(None)
+    assert any("MAC-032" in w and "2026-12-18" in w for w in res.warnings)   # IM-64: 빈 종가는 warnings에 남김
+    assert not any("MAC-080" in w and "비어" in w for w in res.warnings)
     assert got[("MAC-080", "2026-12-18")] == ("6810.25", "2026-12-19 07:30", "추정")
     assert "MAC-032" in I.DAILY_IDS and "MAC-032" in {x[0] for x in I.INDICES}

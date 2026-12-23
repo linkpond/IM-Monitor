@@ -388,11 +388,13 @@ def yahoo_daily(start: dt.date, end: dt.date, res: Result) -> None:
             res.errors.append(f"{aid} {sym}: {e}")
             continue
         now_local = dt.datetime.now(tz)
-        seen = set()
+        seen, empty = set(), set()
         for t, c in zip(ts, cl):
-            if c is None:
-                continue
             day = dt.datetime.fromtimestamp(t, tz).date()
+            if c is None:
+                if start <= day <= end and day < now_local.date():
+                    empty.add(day)
+                continue
             if day < start or day > end or day in seen:
                 continue
             if day > now_local.date() or (day == now_local.date() and now_local.strftime("%H:%M") < close):
@@ -402,6 +404,14 @@ def yahoo_daily(start: dt.date, end: dt.date, res: Result) -> None:
                                 local_to_kst(day, ltime, tz), "추정", "DS-M20",
                                 f"https://finance.yahoo.com/quote/{sym.replace('^', '%5E')}/history/",
                                 f"Yahoo chart API {sym} 거래일 종가(스크립트, IM-62). L = {tzname} {ltime} 추정"))
+        # IM-64: 빠진 날을 조용히 넘기지 않는다(값은 만들지 않고 warnings에만 남김)
+        for day in sorted(empty - seen):
+            res.warnings.append(f"{aid} {sym}: {day} 종가가 비어 있음(Yahoo 응답 null) — 건너뜀")
+        prev = min(end, now_local.date() - dt.timedelta(days=1))
+        while prev.weekday() >= 5:
+            prev -= dt.timedelta(days=1)
+        if prev >= start and prev not in seen and prev not in empty:
+            res.warnings.append(f"{aid} {sym}: 직전 평일 {prev} 행이 응답에 없음(휴장일일 수 있음)")
 
 
 def fred_ppi(start: dt.date, end: dt.date, res: Result) -> None:
