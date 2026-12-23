@@ -32,6 +32,7 @@ class Row:
     N: str = ""
     H: str = "단일"
     I: str = ""
+    seen: str = ""  # 처음 본 실행 날짜(fred_month) — 있으면 관측 창을 L 대신 이 날짜로 본다. 결과 CSV에는 쓰지 않음
 
     def as_list(self) -> list[str]:
         return [self.sheet, self.A, "—", self.C, self.D, self.E, self.F, "", self.H, self.I, self.J, self.K,
@@ -562,7 +563,7 @@ def read_month_state(path: str) -> dict:
 def fred_month(start: dt.date, end: dt.date, res: Result) -> None:
     """직전 실행까지 본 값(state)과 비교해 새 기간은 E 확정, 값이 바뀐 지난 기간은 E 개정 행으로 낸다(C0 2절 원칙 5).
     L = 새 값이 처음 보인 실행의 FRED Updated 시각(못 읽으면 조회 시각, M 수집기준). 같은 값은 state의 L을 유지하고,
-    관측 창(run.recent_only, 10일) 안의 행만 후보로 다시 나간다(백필 행은 제외). state가 비어 있으면 오류(백필 없이 과거를 새 값으로 내지 않음)."""
+    처음 본 날(S)부터 10일 동안만 후보로 다시 나간다(run.recent_only) — 오래 멈췄다 돌아도 새로 본 행은 빠지지 않는다. 백필 행은 제외. state가 비어 있으면 오류(백필 없이 과거를 새 값으로 내지 않음)."""
     import csv
     from .timeutil import now_kst
     st = read_month_state(MONTH_STATE)
@@ -575,7 +576,7 @@ def fred_month(start: dt.date, end: dt.date, res: Result) -> None:
     for sid, aid, freq, D, J, K in FRED_MONTH:
         try:
             obs = S.fred_csv(sid, since, end)
-        except S.SourceError as e:
+        except (S.SourceError, ValueError, IndexError) as e:   # 응답 형식이 깨져도 다른 지표는 계속(IM-65)
             res.errors.append(f"{aid} {sid}: {e}")
             continue
         if not obs:
@@ -586,20 +587,22 @@ def fred_month(start: dt.date, end: dt.date, res: Result) -> None:
         if diff:
             try:
                 upd = S.fred_updated(sid)
-            except S.SourceError:
+                if upd:
+                    S.parse_fred_updated(upd)
+            except (S.SourceError, ValueError):
                 upd = None
             L = S.parse_fred_updated(upd).astimezone(KST).strftime("%Y-%m-%d %H:%M") if upd else now_kst()
             for c, v in diff:
                 old = st.get((aid, c))
-                st[(aid, c)] = dict(A=aid, C=c, F=_num(v), E="개정" if old else "확정", L=L, M="시각" if upd else "수집기준",
+                st[(aid, c)] = dict(A=aid, C=c, F=_num(v), E="개정" if old else "확정", L=L, M="시각" if upd else "수집기준", S=now_kst()[:10],
                                     R=(f"FRED {sid}. Updated {upd}" if upd else f"FRED {sid}. Updated 못 읽음 — L = 조회 시각")
                                       + (f". 이전 값 {old['F']}" if old else "") + " (IM-65)")
         for (a, c), r in st.items():
             if a == aid and "백필" not in r["R"]:   # 세션이 이미 적재한 과거 값은 후보로 다시 내지 않는다(중복 방지)
                 res.rows.append(Row("주기_MAC", aid, c, D, r["E"], r["F"], J, K, r["L"], r["M"], "DS-M01",
-                                    f"https://fred.stlouisfed.org/series/{sid}", r["R"]))
+                                    f"https://fred.stlouisfed.org/series/{sid}", r["R"], seen=r.get("S") or ""))
     with open(MONTH_STATE, "w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, ["A", "C", "F", "E", "L", "M", "R"])
+        w = csv.DictWriter(f, ["A", "C", "F", "E", "L", "M", "R", "S"])
         w.writeheader()
         w.writerows(st[k] for k in sorted(st))
 

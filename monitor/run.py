@@ -36,7 +36,7 @@ JOBS = {
     "rates": ("fred_daily",),  # FRED 일간 금리 긴 구간 백필(MAC-073·074 등)
     # Yahoo만(MAC-017·MAC-032~044·MAC-080) — Claude 클라우드 IP는 Yahoo 429(2026-12-11 시험)라 GitHub Actions에서 실행 요청으로 돈다
     "yahoo": ("yahoo_month_end", "yahoo_sp500tr", "yahoo_daily"),
-    "fred_month": ("fred_month",),  # 월·분기 거시지표만 접근 시험(IM-65) — 상태 파일은 morning과 함께 씀
+    "fred_month": ("fred_month",),  # 월·분기 거시지표만 접근 시험·복구 전용(IM-65) — 상태 파일을 morning과 같이 쓰므로 평소에는 돌리지 않는다
     # 일별 가격지수(MAC-032·MAC-080) 긴 구간 백필 — 세션이 --start/--end로(IM-62)
     "yahoo_daily": ("yahoo_daily",),
 }
@@ -45,7 +45,7 @@ YAHOO_FUNCS = {"yahoo_month_end", "yahoo_sp500tr", "yahoo_daily"}
 
 def recent_only(rows, start: dt.date):
     """L 날짜가 창 시작일보다 뒤인 행만(창 첫날 공개분은 앞선 실행들이 이미 냈음)."""
-    return [r for r in rows if r.L[:10] > f"{start}"]
+    return [r for r in rows if (getattr(r, "seen", "") or r.L)[:10] > f"{start}"]
 
 
 def main(argv: list[str] | None = None) -> int:

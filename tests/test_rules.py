@@ -144,3 +144,28 @@ def test_fred_month_new_and_revised(tmp_path, monkeypatch):
     res2 = I.Result(); I.fred_month(dt.date(2027, 1, 2), dt.date(2027, 1, 10), res2)
     assert {r.C: r.L for r in res2.rows} == {c: v[2] for c, v in got.items()}
 
+
+
+def test_fred_month_long_gap_and_bad_response(tmp_path, monkeypatch):
+    """IM-65: 오래 멈춘 뒤 처음 본 값도 후보로 나오고, 한 지표의 깨진 응답이 다른 지표를 막지 않는다."""
+    import csv
+    import datetime as dt
+    from monitor import indicators as I, run, sources as S
+    p = tmp_path / "s.csv"
+    with open(p, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, ["A", "C", "F", "E", "L", "M", "R"]); w.writeheader()
+        w.writerow(dict(A="MAC-082", C="2026-10", F="4.2", E="개정", L="2026-12-23", M="수집기준", R="백필"))
+    monkeypatch.setattr(I, "MONTH_STATE", str(p))
+    monkeypatch.setattr(I, "FRED_MONTH", [x for x in I.FRED_MONTH if x[0] in ("UEMPMEAN", "UNRATE")])
+
+    def csv_(sid, *a):
+        if sid == "UEMPMEAN":
+            raise ValueError("날짜 형식 아님")
+        return [(dt.date(2026, 10, 1), "4.2"), (dt.date(2026, 11, 1), "4.0")]
+    monkeypatch.setattr(S, "fred_csv", csv_)
+    monkeypatch.setattr(S, "fred_updated", lambda s: "Dec 4, 2026 7:44 AM CST")
+    end = dt.date.today() + dt.timedelta(days=1); start = end - dt.timedelta(days=10)
+    res = I.Result(); I.fred_month(start, end, res)
+    assert len(res.errors) == 1 and "MAC-081" in res.errors[0]
+    out = run.recent_only(res.rows, start)
+    assert [(r.C, r.L) for r in out] == [("2026-11", "2026-12-04 22:44")] and len(out[0].as_list()) == 19
