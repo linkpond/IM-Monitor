@@ -229,3 +229,17 @@ def test_im68_eia_battery():
         z.writestr("xl/worksheets/sheet1.xml", sheet([["title"], h, ["a", 100.5, "Batteries"], ["b", 50, "Solar Photovoltaic"], ["c", 20, "Batteries"]]))
         z.writestr("xl/worksheets/sheet2.xml", sheet([h, ["d", 300, "Batteries"]]))
     assert I.eia_battery_totals(b.getvalue()) == {"Operating": (2, 120.5), "Planned": (1, 300.0)}
+
+
+def test_im69_private_rows_not_in_public_out(monkeypatch, tmp_path):
+    from monitor import indicators as I, run
+    def fake(start, end, res):
+        for aid in ("MAC-001", "SEMI-001"):
+            res.rows.append(I.Row("일간", aid, f"{end}", "시장가격", "확정", "1", "", "1", f"{end} 15:30", "추정", "DS-X", "u", "r"))
+    monkeypatch.setattr(I, "ecos_usdkrw", fake)
+    monkeypatch.setattr(I, "trendforce_spot", lambda s, e, r: None)
+    out = tmp_path / "out"
+    assert run.main(["--job", "evening", "--out", str(out)]) == 0
+    pub, prv = (out / "evening/latest.csv").read_text(), (tmp_path / "out_local/evening/latest.csv").read_text()
+    assert "MAC-001" in pub and "SEMI-001" not in pub
+    assert "SEMI-001" in prv and "MAC-001" not in prv

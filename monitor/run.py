@@ -7,6 +7,7 @@
 결과(저장소에 커밋됨)
   out/<job>/latest.csv                후보 행(시트, A~R 18열, 기록 단계가 읽는 파일 — 실행마다 덮어씀, 이전 결과는 git 이력)
   out/<job>/latest.json               실행 요약(행 수·오류·경고)
+  out_local/<job>/latest.csv          공개하지 않는 지표(PRIVATE_IDS) 행 — .gitignore, 실행한 환경에만 남음(IM-69)
 오류가 하나라도 있으면 종료 코드 1 → 워크플로가 GitHub Issue를 연다.
 """
 from __future__ import annotations
@@ -42,7 +43,18 @@ JOBS = {
     # 일별 가격지수(MAC-032·MAC-080) 긴 구간 백필 — 세션이 --start/--end로(IM-62)
     "yahoo_daily": ("yahoo_daily",),
 }
+# 공개 저장소에 올리지 않는 지표(IM-69, 사용자 결정 2026-12-25): 값은 out_local/<job>/latest.csv(.gitignore)에만 쓰고,
+# 예약 작업이 그 파일을 읽어 비공개 지표 DB에 기록한다. latest.json에는 행 수만 남는다.
+PRIVATE_IDS = {"SEMI-001", "SEMI-002"}
 YAHOO_FUNCS = {"yahoo_month_end", "yahoo_sp500tr", "yahoo_daily"}
+
+
+def write_csv(path: str, rows) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(HEADER)
+        w.writerows(r.as_list() for r in rows)
 
 
 def recent_only(rows, start: dt.date):
@@ -111,12 +123,10 @@ def main(argv: list[str] | None = None) -> int:
             for fn in os.listdir(dd):
                 if re.fullmatch(r"\d{8}_\d{4}\.csv", fn):
                     os.remove(os.path.join(dd, fn))
-    paths = [os.path.join(a.out, a.job, "latest.csv")]
-    for p in paths:
-        with open(p, "w", newline="", encoding="utf-8") as f:
-            w = csv.writer(f)
-            w.writerow(HEADER)
-            w.writerows(r.as_list() for r in sorted(res.rows, key=lambda r: (r.sheet, r.A, r.C, r.E, r.L)))
+    rows = sorted(res.rows, key=lambda r: (r.sheet, r.A, r.C, r.E, r.L))
+    write_csv(os.path.join(a.out, a.job, "latest.csv"), [r for r in rows if r.A not in PRIVATE_IDS])
+    if any(fn in ("trendforce_spot",) for fn in JOBS[a.job]):
+        write_csv(os.path.join(a.out + "_local", a.job, "latest.csv"), [r for r in rows if r.A in PRIVATE_IDS])
     summary = {"job": a.job, "run_kst": n, "start": f"{start}", "end": f"{end}", "rows": len(res.rows),
                "skip_yahoo": a.skip_yahoo, "by_id": {}, "errors": res.errors, "warnings": res.warnings}
     for r in res.rows:
