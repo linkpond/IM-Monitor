@@ -596,34 +596,6 @@ TF_URL = "https://www.trendforce.com/price/dram/dram_spot"
 TF_ROWS = (("SEMI-001", "DDR4 8Gb (1Gx8) 3200", ""), ("SEMI-002", "DDR5 16Gb (2Gx8) 4800/5600", ". 4800/5600 행"))
 
 
-WAFER_URL = "https://www.trendforce.com/price/flash/wafer_spot"
-
-
-def trendforce_wafer(start: dt.date, end: dt.date, res: Result) -> None:
-    """SEMI-048 낸드 512Gb TLC 웨이퍼 현물 Session Average(주 1회 갱신, IM-68). C = Last Update 날짜, L = 그 시각(GMT+8) + 1시간."""
-    import html as _h
-    import re
-    try:
-        page = S.get(WAFER_URL)
-    except S.SourceError as e:
-        res.errors.append(f"SEMI-048 TrendForce: {e}")
-        return
-    t = re.sub(r"\s+", " ", _h.unescape(re.sub(r"<[^>]+>", " ", page)))
-    m = re.search(r"Last Update (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \(GMT\+8\)", t)
-    i = t.find("512Gb TLC ")
-    nums = re.findall(r"-?\d+(?:\.\d+)?", t[i + 9: i + 140]) if i >= 0 else []
-    # 열 순서: Weekly High, Weekly Low, Session High, Session Low, Session Average, Average Change(%)
-    if not m or len(nums) < 6:
-        res.errors.append("SEMI-048: Last Update 또는 512Gb TLC 행을 못 읽음(형식 변경 가능)")
-        return
-    if not float(nums[3]) <= float(nums[4]) <= float(nums[2]):
-        res.errors.append(f"SEMI-048: 평균 {nums[4]}이 고가·저가 밖 — 열 순서 변경 가능")
-        return
-    L = dt.datetime.fromisoformat(f"{m.group(1)} {m.group(2)}") + dt.timedelta(hours=1)
-    res.rows.append(Row("일간", "SEMI-048", m.group(1), "시장가격", "확정", _num(nums[4]), "USD", "/개", f"{L:%Y-%m-%d %H:%M}", "시각",
-                        "DS-13", WAFER_URL, f"TrendForce Wafer Spot 512Gb TLC, Last Update {m.group(1)} {m.group(2)} (GMT+8). Average Change {nums[5]}%. 스크립트(IM-68)"))
-
-
 def trendforce_spot(start: dt.date, end: dt.date, res: Result) -> None:
     """SEMI-001·002 Session Average. 마감 값만: Last Update가 18:00(GMT+8) 이후이거나, 대만 날짜로 오늘보다
     이전 날짜 표기(그날의 마지막 갱신)일 때. C = Last Update 날짜, L = 그 날짜 19:10 KST(M2 1(a)와 같음)."""

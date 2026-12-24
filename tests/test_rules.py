@@ -212,16 +212,10 @@ def test_im66_fred_fills_only_yahoo_gaps(monkeypatch):
     assert any("MAC-032" in w and "2026-12-22" in w for w in res.warnings)
 
 
-def test_im68_wafer_and_eia(monkeypatch):
+def test_im68_eia_battery():
     import io
     import zipfile
     from monitor import indicators as I
-    page = "<p>Last Update 2026-12-14 14:40 (GMT+8)</p><tr><td>512Gb TLC</td><td>14.00</td><td>7.50</td><td>14.00</td><td>7.50</td><td>9.375</td><td>-6.89 %</td></tr>"
-    monkeypatch.setattr(I.S, "get", lambda u: page)
-    res = I.Result()
-    I.trendforce_wafer(D(2026, 12, 1), D(2026, 12, 25), res)
-    assert not res.errors and (res.rows[0].C, res.rows[0].F, res.rows[0].L) == ("2026-12-14", "9.375", "2026-12-14 15:40")
-
     def sheet(rows):
         cols = "ABC"
         return "<worksheet><sheetData>" + "".join(f'<row r="{i}">' + "".join(
