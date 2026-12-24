@@ -540,7 +540,7 @@ def eia_battery_totals(blob: bytes) -> dict:
 
 
 def eia860m(start: dt.date, end: dt.date, res: Result) -> None:
-    """BAT-013 가동·BAT-014 계획 배터리 명판용량(MW). start~end 사이 기준월을 각각 받는다(정기 = 직전 달 하나)."""
+    """BAT-013 가동·BAT-014 계획 배터리 명판용량(GW = 파일의 MW 합 ÷ 1,000). start~end 사이 기준월을 각각 받는다(정기 = 직전 달 하나)."""
     import urllib.request
     from .timeutil import now_kst
     y, m = start.year, start.month
@@ -564,8 +564,8 @@ def eia860m(start: dt.date, end: dt.date, res: Result) -> None:
                 tot = eia_battery_totals(blob)
                 for aid, sh, ko in (("BAT-013", "Operating", "가동"), ("BAT-014", "Planned", "계획")):
                     n, mw = tot[sh]
-                    res.rows.append(Row("주기_BAT", aid, f"{y}-{m:02d}", "통계", "잠정", f"{mw:.1f}", "", "MW", now_kst(), "수집기준",
-                                        "DS-M38", url, f"EIA-860M {sh} 시트 Technology=Batteries {n}기 명판용량 합({ko}). L = 첫 확인 조회 시각 (IM-68)"))
+                    res.rows.append(Row("주기_BAT", aid, f"{y}-{m:02d}", "통계", "잠정", f"{mw / 1000:.4f}", "", "GW", now_kst(), "수집기준",
+                                        "DS-M38", url, f"EIA-860M {sh} 시트 Technology=Batteries {n}기 명판용량 합({ko}) {mw:,.1f}MW ÷ 1,000. L = 첫 확인 조회 시각 (IM-68)"))
             except (ValueError, KeyError) as e:
                 res.errors.append(f"BAT-013·014 {y}-{m:02d}: {e}")
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
