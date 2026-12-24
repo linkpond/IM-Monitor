@@ -372,6 +372,29 @@ DAILY = [
     ("MAC-109", "^IXIC", "America/New_York", "16:15", "17:30"),    # 나스닥 종합 가격지수 — MAC-080과 같은 L 규칙(IM-65)
 ]
 DAILY_IDS = {x[0] for x in DAILY}
+# IM-66(2026-12-24 사용자 승인): Yahoo가 종가를 비운 날만 공식 소스로 보완. 지표ID → (FRED 시리즈, 추정 게시 시각 — 다음 영업일 시카고).
+# 09:36은 SP500 Updated 1회 관측(NASDAQCOM은 전날 22:39)이라 늦은 쪽으로 잡은 값. 코스피·코스닥은 '모니터 관세청 수집'이 금융위 API(DS-M37)로 보완.
+FRED_FILL = {"MAC-080": ("SP500", "09:36"), "MAC-109": ("NASDAQCOM", "09:36")}
+
+
+def fred_index_fill(aid: str, days: list, end: dt.date, res: Result) -> set:
+    """Yahoo가 비운 날(days)의 종가를 FRED에서 받아 행을 낸다. 채운 날짜를 돌려준다. FRED에도 없으면 다음 실행이 다시 본다."""
+    sid, hhmm = FRED_FILL[aid]
+    try:
+        obs, upd = S.fred_csv(sid, min(days), end), S.fred_updated(sid)
+    except S.SourceError as e:
+        res.warnings.append(f"{aid} {sid}: FRED 보완 실패 — {e}")
+        return set()
+    last, filled = (obs[-1][0] if obs else None), set()
+    for d, v in obs:
+        if d not in days:
+            continue
+        L, M = fred_daily_L(d, hhmm, S.parse_fred_updated(upd) if (upd and d == last) else None, None, False)
+        res.rows.append(Row("일간", aid, f"{d}", "시장가격", "확정", f"{float(v):.2f}", "", "pt", L, M, "DS-M01",
+                            f"https://fred.stlouisfed.org/series/{sid}",
+                            f"FRED {sid} — Yahoo 종가 null 보완(IM-66). L = 다음 영업일 {hhmm} CT 추정" + (f", FRED Updated {upd}" if d == last and upd else "")))
+        filled.add(d)
+    return filled
 
 
 def yahoo_daily(start: dt.date, end: dt.date, res: Result) -> None:
@@ -408,7 +431,11 @@ def yahoo_daily(start: dt.date, end: dt.date, res: Result) -> None:
                                 f"https://finance.yahoo.com/quote/{sym.replace('^', '%5E')}/history/",
                                 f"Yahoo chart API {sym} 거래일 종가(스크립트, IM-62). L = {tzname} {ltime} 추정"))
         # IM-64: 빠진 날을 조용히 넘기지 않는다(값은 만들지 않고 warnings에만 남김)
-        for day in sorted(empty - seen):
+        gaps = sorted(empty - seen)
+        filled = fred_index_fill(aid, gaps, end, res) if gaps and aid in FRED_FILL else set()
+        for day in gaps:
+            if day in filled:
+                continue
             res.warnings.append(f"{aid} {sym}: {day} 종가가 비어 있음(Yahoo 응답 null) — 건너뜀")
         prev = min(end, now_local.date() - dt.timedelta(days=1))
         while prev.weekday() >= 5:

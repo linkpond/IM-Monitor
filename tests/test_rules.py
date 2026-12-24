@@ -178,3 +178,35 @@ def test_fred_csv_rejects_non_number(monkeypatch):
     monkeypatch.setattr(S, "get", lambda u: "observation_date,X\n2026-11-01,#N/A\n")
     with pytest.raises(S.SourceError):
         S.fred_csv("X", dt.date(2026, 1, 1), dt.date(2026, 12, 1))
+
+
+def test_im66_fred_fills_only_yahoo_gaps(monkeypatch):
+    # IM-66: Yahoo가 비운 날만 FRED로 보완하고, 비지 않은 날·코스피는 FRED를 쓰지 않는다.
+    import json
+    from zoneinfo import ZoneInfo
+    from monitor import indicators as I
+    days = [D(2026, 12, 21), D(2026, 12, 22), D(2026, 12, 23)]
+
+    def fake_get(url):
+        tz = ZoneInfo("Asia/Seoul" if ("KS11" in url or "KQ11" in url) else "America/New_York")
+        ts = [int(dt.datetime.combine(d, dt.time(12), tz).timestamp()) for d in days]
+        return json.dumps({"chart": {"result": [{"timestamp": ts, "indicators": {"quote": [{"close": [100.0, None, 102.0]}]}}]}})
+
+    asked = []
+
+    def fake_csv(sid, start, end):
+        asked.append(sid)
+        return [(D(2026, 12, 22), "101.5")] if sid == "NASDAQCOM" else []
+
+    monkeypatch.setattr(I.S, "get", fake_get)
+    monkeypatch.setattr(I.S, "fred_csv", fake_csv)
+    monkeypatch.setattr(I.S, "fred_updated", lambda sid: None)
+    res = I.Result()
+    I.yahoo_daily(D(2026, 12, 20), D(2026, 12, 23), res)
+    ixic = {r.C: (r.F, r.L, r.O) for r in res.rows if r.A == "MAC-109"}
+    assert ixic["2026-12-22"] == ("101.50", "2026-12-24 00:36", "DS-M01")
+    assert ixic["2026-12-21"][2] == "DS-M20" and len(ixic) == 3
+    assert sorted(asked) == ["NASDAQCOM", "SP500"]
+    assert not any("MAC-109" in w and "2026-12-22" in w for w in res.warnings)
+    assert any("MAC-080" in w and "2026-12-22" in w for w in res.warnings)   # FRED에도 없으면 경고 유지
+    assert any("MAC-032" in w and "2026-12-22" in w for w in res.warnings)
