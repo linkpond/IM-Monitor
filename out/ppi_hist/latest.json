@@ -1,0 +1,13 @@
+{
+ "job": "ppi_hist",
+ "run_kst": "2026-12-25 01:30",
+ "start": "2015-01-01",
+ "end": "2026-10-31",
+ "rows": 142,
+ "skip_yahoo": false,
+ "by_id": {
+  "GRID-014": 142
+ },
+ "errors": [],
+ "warnings": []
+}
