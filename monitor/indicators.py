@@ -59,6 +59,7 @@ FRED_DAILY = [
     ("DCOILWTICO", "MAC-020", "USD", "1", "15:16"),
     ("BAMLH0A0HYM2", "MAC-031", "", "%", "09:30"),
     ("DFII10", "MAC-074", "", "%", "15:16"),   # 10년 실질금리(TIPS), H.15 — DGS10과 같은 게시(IM-53)
+    ("BAMLC0A0CM", "MAC-003", "", "%", "09:30"),   # 투자등급 회사채 OAS — MAC-031과 같은 ICE 게시(재개 2026-12-25, IM-68)
     ("T10YIE", "MAC-073", "", "%", "=16:02"),  # 10년 기대 인플레이션. 관측일 당일 16:02 CT 게시(ALFRED 같은 날 빈티지 12일 중 10일 — IM-55, 2026-12-10 승인)
 ]
 
@@ -444,26 +445,130 @@ def yahoo_daily(start: dt.date, end: dt.date, res: Result) -> None:
             res.warnings.append(f"{aid} {sym}: 직전 평일 {prev} 행이 응답에 없음(휴장일일 수 있음)")
 
 
+PPI = [("PCU335311335311", "GRID-001"),    # 변압기
+       ("PCU335313335313", "GRID-014")]    # 배전반·개폐기(2026-12-25, IM-68)
+
+
 def fred_ppi(start: dt.date, end: dt.date, res: Result) -> None:
-    """GRID-001 변압기 PPI. 최신 달만, L = FRED Updated 날짜(BLS 발표일) 08:30 ET."""
-    sid = "PCU335311335311"
+    """미국 PPI(GRID-001 변압기·GRID-014 배전반). 최신 달만, L = FRED Updated 날짜(BLS 발표일) 08:30 ET."""
+    for sid, aid in PPI:
+        try:
+            obs, upd = S.fred_csv(sid, start - dt.timedelta(days=120), end), S.fred_updated(sid)
+        except S.SourceError as e:
+            res.errors.append(f"{aid}: {e}")
+            continue
+        if not obs or not upd:
+            res.warnings.append(f"{aid}: 관측 또는 Updated 표기 없음 — 이번 실행 건너뜀")
+            continue
+        d, v = obs[-1]
+        ud = S.parse_fred_updated(upd).date()
+        if ud <= d:
+            res.warnings.append(f"{aid}: Updated {upd}가 관측월 {d:%Y-%m}보다 이르다 — 건너뜀")
+            continue
+        res.rows.append(Row("주기_GRID", aid, f"{d:%Y-%m}", "통계", "확정", _num(v), "", "지수",
+                            local_to_kst(ud, "08:30", ET), "시각", "DS-M01",
+                            f"https://fred.stlouisfed.org/series/{sid}",
+                            f"FRED Updated {upd}. L = BLS PPI 발표일 08:30 ET(Updated 날짜). 값은 그 시점 게시값"))
+
+
+def ppi_hist(start: dt.date, end: dt.date, res: Result) -> None:
+    """GRID-014 과거 값(세션 백필용, --start/--end). 지금 게시된 값이라 E 개정·L 수집 시각·M 수집기준(IM-65 백필과 같은 방식)."""
+    from .timeutil import now_kst
+    sid, aid = PPI[1]
     try:
-        obs, upd = S.fred_csv(sid, start - dt.timedelta(days=120), end), S.fred_updated(sid)
+        obs = S.fred_csv(sid, start, end)
     except S.SourceError as e:
-        res.errors.append(f"GRID-001: {e}")
+        res.errors.append(f"{aid}: {e}")
         return
-    if not obs or not upd:
-        res.warnings.append("GRID-001: 관측 또는 Updated 표기 없음 — 이번 실행 건너뜀")
-        return
-    d, v = obs[-1]
-    ud = S.parse_fred_updated(upd).date()
-    if ud <= d:
-        res.warnings.append(f"GRID-001: Updated {upd}가 관측월 {d:%Y-%m}보다 이르다 — 건너뜀")
-        return
-    res.rows.append(Row("주기_GRID", "GRID-001", f"{d:%Y-%m}", "통계", "확정", _num(v), "", "지수",
-                        local_to_kst(ud, "08:30", ET), "시각", "DS-M01",
-                        f"https://fred.stlouisfed.org/series/{sid}",
-                        f"FRED Updated {upd}. L = BLS PPI 발표일 08:30 ET(Updated 날짜). 값은 그 시점 게시값"))
+    for d, v in obs:
+        res.rows.append(Row("주기_GRID", aid, f"{d:%Y-%m}", "통계", "개정", _num(v), "", "지수", now_kst(), "수집기준", "DS-M01",
+                            f"https://fred.stlouisfed.org/series/{sid}", f"FRED {sid}. 백필 — 현재 게시값(빈티지 아님) (IM-68)"))
+
+
+# ---------- 미국 배터리 저장 설비(EIA-860M, IM-68) ----------
+
+EIA_URLS = ("https://www.eia.gov/electricity/data/eia860m/xls/{m}_generator{y}.xlsx",
+            "https://www.eia.gov/electricity/data/eia860m/archive/xls/{m}_generator{y}.xlsx")
+
+
+def eia_battery_totals(blob: bytes) -> dict:
+    """860M 엑셀의 Operating·Planned 시트에서 Technology = Batteries인 발전기의 (개수, 명판용량 합 MW)."""
+    import html
+    import io
+    import re
+    import zipfile
+    z = zipfile.ZipFile(io.BytesIO(blob))
+    sst = []
+    if "xl/sharedStrings.xml" in z.namelist():
+        for si in re.findall(r"<si>(.*?)</si>", z.read("xl/sharedStrings.xml").decode("utf-8"), re.S):
+            sst.append(html.unescape("".join(re.findall(r"<t[^>]*>(.*?)</t>", si, re.S))))
+    rels = dict(re.findall(r'<Relationship [^>]*?Id="([^"]+)"[^>]*?Target="([^"]+)"', z.read("xl/_rels/workbook.xml.rels").decode()))
+    if not rels:
+        rels = {b: a for a, b in re.findall(r'Target="([^"]+)"[^>]*?Id="([^"]+)"', z.read("xl/_rels/workbook.xml.rels").decode())}
+    out = {}
+    for tag in re.findall(r"<sheet [^>]+>", z.read("xl/workbook.xml").decode("utf-8")):
+        name = re.search(r'name="([^"]+)"', tag)[1]
+        if name not in ("Operating", "Planned"):
+            continue
+        path = rels[re.search(r'r:id="([^"]+)"', tag)[1]].lstrip("/")
+        xml = z.read(path if path.startswith("xl/") else "xl/" + path).decode("utf-8")
+        head, n, mw = None, 0, 0.0
+        for row in re.findall(r"<row [^>]*>(.*?)</row>", xml, re.S):
+            cells = {}
+            for attrs, body in re.findall(r"<c ([^>]*?)(?:/>|>(.*?)</c>)", row, re.S):
+                ref = re.search(r'r="([A-Z]+)\d+"', attrs)
+                v = re.search(r"<v>(.*?)</v>", body or "", re.S)
+                if not ref:
+                    continue
+                if v:
+                    cells[ref[1]] = sst[int(v[1])] if 't="s"' in attrs else html.unescape(v[1])
+                elif "<t" in (body or ""):
+                    cells[ref[1]] = html.unescape("".join(re.findall(r"<t[^>]*>(.*?)</t>", body, re.S)))
+            if head is None:
+                inv = {re.sub(r"\s+", " ", str(v)).strip(): k for k, v in cells.items()}
+                if "Technology" in inv and "Nameplate Capacity (MW)" in inv:
+                    head = (inv["Technology"], inv["Nameplate Capacity (MW)"])
+                continue
+            if cells.get(head[0], "").strip() == "Batteries":
+                n, mw = n + 1, mw + float(cells[head[1]])
+        if head is None or not n:
+            raise ValueError(f"{name} 시트에서 열 제목 또는 Batteries 행을 못 찾음")
+        out[name] = (n, mw)
+    if set(out) != {"Operating", "Planned"}:
+        raise ValueError(f"시트 구성이 다름: {sorted(out)}")
+    return out
+
+
+def eia860m(start: dt.date, end: dt.date, res: Result) -> None:
+    """BAT-013 가동·BAT-014 계획 배터리 명판용량(MW). start~end 사이 기준월을 각각 받는다(정기 = 직전 달 하나)."""
+    import urllib.request
+    from .timeutil import now_kst
+    y, m = start.year, start.month
+    while (y, m) <= (end.year, end.month):
+        mon = dt.date(y, m, 1).strftime("%B").lower()
+        blob = url = None
+        for tpl in EIA_URLS:
+            url = tpl.format(m=mon, y=y)
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": S.UA}), timeout=120) as r:
+                    b = r.read()
+                if b[:2] == b"PK":
+                    blob = b
+                    break
+            except OSError:
+                continue
+        if blob is None:
+            res.warnings.append(f"BAT-013·014 {y}-{m:02d}: EIA-860M 파일 없음(미게시일 수 있음)")
+        else:
+            try:
+                tot = eia_battery_totals(blob)
+                for aid, sh, ko in (("BAT-013", "Operating", "가동"), ("BAT-014", "Planned", "계획")):
+                    n, mw = tot[sh]
+                    res.rows.append(Row("주기_BAT", aid, f"{y}-{m:02d}", "통계", "잠정", f"{mw:.1f}", "", "MW", now_kst(), "수집기준",
+                                        "DS-M38", url, f"EIA-860M {sh} 시트 Technology=Batteries {n}기 명판용량 합({ko}). L = 첫 확인 조회 시각 (IM-68)"))
+            except (ValueError, KeyError) as e:
+                res.errors.append(f"BAT-013·014 {y}-{m:02d}: {e}")
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
 
 
 def ecos_cd_month(start: dt.date, end: dt.date, res: Result) -> None:
@@ -489,6 +594,34 @@ def ecos_cd_month(start: dt.date, end: dt.date, res: Result) -> None:
 
 TF_URL = "https://www.trendforce.com/price/dram/dram_spot"
 TF_ROWS = (("SEMI-001", "DDR4 8Gb (1Gx8) 3200", ""), ("SEMI-002", "DDR5 16Gb (2Gx8) 4800/5600", ". 4800/5600 행"))
+
+
+WAFER_URL = "https://www.trendforce.com/price/flash/wafer_spot"
+
+
+def trendforce_wafer(start: dt.date, end: dt.date, res: Result) -> None:
+    """SEMI-048 낸드 512Gb TLC 웨이퍼 현물 Session Average(주 1회 갱신, IM-68). C = Last Update 날짜, L = 그 시각(GMT+8) + 1시간."""
+    import html as _h
+    import re
+    try:
+        page = S.get(WAFER_URL)
+    except S.SourceError as e:
+        res.errors.append(f"SEMI-048 TrendForce: {e}")
+        return
+    t = re.sub(r"\s+", " ", _h.unescape(re.sub(r"<[^>]+>", " ", page)))
+    m = re.search(r"Last Update (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \(GMT\+8\)", t)
+    i = t.find("512Gb TLC ")
+    nums = re.findall(r"-?\d+(?:\.\d+)?", t[i + 9: i + 140]) if i >= 0 else []
+    # 열 순서: Weekly High, Weekly Low, Session High, Session Low, Session Average, Average Change(%)
+    if not m or len(nums) < 6:
+        res.errors.append("SEMI-048: Last Update 또는 512Gb TLC 행을 못 읽음(형식 변경 가능)")
+        return
+    if not float(nums[3]) <= float(nums[4]) <= float(nums[2]):
+        res.errors.append(f"SEMI-048: 평균 {nums[4]}이 고가·저가 밖 — 열 순서 변경 가능")
+        return
+    L = dt.datetime.fromisoformat(f"{m.group(1)} {m.group(2)}") + dt.timedelta(hours=1)
+    res.rows.append(Row("일간", "SEMI-048", m.group(1), "시장가격", "확정", _num(nums[4]), "USD", "/개", f"{L:%Y-%m-%d %H:%M}", "시각",
+                        "DS-13", WAFER_URL, f"TrendForce Wafer Spot 512Gb TLC, Last Update {m.group(1)} {m.group(2)} (GMT+8). Average Change {nums[5]}%. 스크립트(IM-68)"))
 
 
 def trendforce_spot(start: dt.date, end: dt.date, res: Result) -> None:

@@ -210,3 +210,28 @@ def test_im66_fred_fills_only_yahoo_gaps(monkeypatch):
     assert not any("MAC-109" in w and "2026-12-22" in w for w in res.warnings)
     assert any("MAC-080" in w and "2026-12-22" in w for w in res.warnings)   # FRED에도 없으면 경고 유지
     assert any("MAC-032" in w and "2026-12-22" in w for w in res.warnings)
+
+
+def test_im68_wafer_and_eia(monkeypatch):
+    import io
+    import zipfile
+    from monitor import indicators as I
+    page = "<p>Last Update 2026-12-14 14:40 (GMT+8)</p><tr><td>512Gb TLC</td><td>14.00</td><td>7.50</td><td>14.00</td><td>7.50</td><td>9.375</td><td>-6.89 %</td></tr>"
+    monkeypatch.setattr(I.S, "get", lambda u: page)
+    res = I.Result()
+    I.trendforce_wafer(D(2026, 12, 1), D(2026, 12, 25), res)
+    assert not res.errors and (res.rows[0].C, res.rows[0].F, res.rows[0].L) == ("2026-12-14", "9.375", "2026-12-14 15:40")
+
+    def sheet(rows):
+        cols = "ABC"
+        return "<worksheet><sheetData>" + "".join(f'<row r="{i}">' + "".join(
+            f'<c r="{cols[j]}{i}" t="inlineStr"><is><t>{v}</t></is></c>' if isinstance(v, str) else f'<c r="{cols[j]}{i}"><v>{v}</v></c>'
+            for j, v in enumerate(r)) + "</row>" for i, r in enumerate(rows, 1)) + "</sheetData></worksheet>"
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("xl/workbook.xml", '<sheets><sheet name="Operating" sheetId="1" r:id="rId1"/><sheet name="Planned" sheetId="2" r:id="rId2"/></sheets>')
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/>')
+        h = ["Plant Name", "Nameplate Capacity (MW)", "Technology"]
+        z.writestr("xl/worksheets/sheet1.xml", sheet([["title"], h, ["a", 100.5, "Batteries"], ["b", 50, "Solar Photovoltaic"], ["c", 20, "Batteries"]]))
+        z.writestr("xl/worksheets/sheet2.xml", sheet([h, ["d", 300, "Batteries"]]))
+    assert I.eia_battery_totals(b.getvalue()) == {"Operating": (2, 120.5), "Planned": (1, 300.0)}

@@ -23,19 +23,22 @@ from . import indicators as I
 from .timeutil import ET, KST, now_kst
 
 HEADER = ["시트"] + I.COLS
-SINCE = {"MAC-020": "2026-12-01", "MAC-031": "2026-12-01"}
+SINCE = {"MAC-003": "2026-12-03", "MAC-020": "2026-12-01", "MAC-031": "2026-12-01"}
 
 JOBS = {
     # 아침: FRED 일간·유동성·NFCI + 전날 원/달러(ECOS 아침 재시도와 같은 역할)
-    "morning": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw", "nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month", "trendforce_spot", "yahoo_sp500tr", "yahoo_daily", "fred_month"),
+    "morning": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw", "nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month", "trendforce_spot", "yahoo_sp500tr", "yahoo_daily", "fred_month", "trendforce_wafer"),
     # 저녁: 그날 원/달러(ECOS 게시가 늦으면 다음 아침이 받음)
-    "evening": ("ecos_usdkrw", "trendforce_spot"),
+    "evening": ("ecos_usdkrw", "trendforce_spot", "trendforce_wafer"),
     "reconcile": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw"),
     "reconcile2": ("nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month"),
     "liquidity": ("fred_liquidity",),  # 유동성 지표만 긴 구간 백필(MAC-072 등)
     "rates": ("fred_daily",),  # FRED 일간 금리 긴 구간 백필(MAC-073·074 등)
     # Yahoo만(MAC-017·MAC-032~044·MAC-080) — Claude 클라우드 IP는 Yahoo 429(2026-12-11 시험)라 GitHub Actions에서 실행 요청으로 돈다
     "yahoo": ("yahoo_month_end", "yahoo_sp500tr", "yahoo_daily"),
+    "eia860m": ("eia860m",),        # 미국 배터리 저장 설비(월 1회, 기준월 --start/--end) — 발표캘린더 BAT-013·014 행이 부름(IM-68)
+    "ppi_hist": ("ppi_hist",),      # GRID-014 과거 값(세션 백필)
+    "wafer": ("trendforce_wafer",),
     "fred_month": ("fred_month",),  # 월·분기 거시지표만 접근 시험·복구 전용(IM-65) — 상태 파일을 morning과 같이 쓰므로 평소에는 돌리지 않는다
     # 일별 가격지수(MAC-032·MAC-080) 긴 구간 백필 — 세션이 --start/--end로(IM-62)
     "yahoo_daily": ("yahoo_daily",),
