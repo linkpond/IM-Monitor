@@ -571,6 +571,9 @@ FRED_MONTH = [
     ("BOGZ1FL663067003Q", "MAC-101", "Q", "통계", "USD", "백만"), ("GS10", "MAC-102", "M", "시장가격", "", "%"),
     ("TB3MS", "MAC-103", "M", "시장가격", "", "%"), ("BAA", "MAC-104", "M", "시장가격", "", "%"),
     ("MPRIME", "MAC-105", "M", "시장가격", "", "%"), ("WTISPLC", "MAC-106", "M", "시장가격", "USD", "1"),
+    # 2026-12-24 IM-67(Stock Trading Plan 아침 알림의 상황 설명용, 사용자 승인 15:56)
+    ("XTEXVA01KRM667N", "MAC-110", "M", "통계", "USD", "1"), ("KORPRINTO01GYSAM", "MAC-111", "M", "통계", "", "%"),
+    ("UMCSENT", "MAC-112", "M", "통계", "", "지수"),
 ]
 MONTH_STATE = "out/morning/fred_month_state.csv"   # 이미 본 값(지표ID·기준기간·값·상태·L·M·R). 아침 작업이 out/morning을 함께 커밋한다
 MONTH_WINDOW = 30                                  # 개정을 살피는 관측 창(달)
@@ -597,7 +600,7 @@ def fred_month(start: dt.date, end: dt.date, res: Result) -> None:
     from .timeutil import now_kst
     st = read_month_state(MONTH_STATE)
     if not st:
-        res.errors.append(f"MAC-081~106: {MONTH_STATE} 없음 — 세션이 백필 상태 파일을 다시 만들어야 함")
+        res.errors.append(f"MAC-081~106·110~112: {MONTH_STATE} 없음 — 세션이 백필 상태 파일을 다시 만들어야 함")
         return
     since = dt.date(end.year, end.month, 1)
     for _ in range(MONTH_WINDOW):
