@@ -1,0 +1,17 @@
+{
+ "job": "fred_month",
+ "run_kst": "2026-12-24 15:59",
+ "start": "2026-12-14",
+ "end": "2026-12-24",
+ "rows": 16,
+ "skip_yahoo": false,
+ "by_id": {
+  "MAC-092": 4,
+  "MAC-093": 5,
+  "MAC-094": 1,
+  "MAC-096": 1,
+  "MAC-099": 5
+ },
+ "errors": [],
+ "warnings": []
+}
