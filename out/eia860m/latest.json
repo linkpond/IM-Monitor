@@ -1,13 +1,14 @@
 {
  "job": "eia860m",
- "run_kst": "2026-12-25 01:41",
+ "run_kst": "2026-12-25 23:04",
  "start": "2024-10-01",
  "end": "2026-11-30",
- "rows": 52,
+ "rows": 78,
  "skip_yahoo": false,
  "by_id": {
   "BAT-013": 26,
-  "BAT-014": 26
+  "BAT-014": 26,
+  "BAT-016": 26
  },
  "errors": [],
  "warnings": []
