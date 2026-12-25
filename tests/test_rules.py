@@ -263,9 +263,9 @@ def test_im69_private_rows_not_in_public_out(monkeypatch, tmp_path):
 def test_im70_getdeploying_finished_weeks_only(monkeypatch):
     from monitor import indicators as I
     head = "gpu_slug,date,billing_type,reservation_months,min_price,max_price,median_price,provider_median_price,provider_count,offering_count\n"
-    body = "g,2026-12-14,ON_DEMAND,,1,9,4.1,3.67,53,99\ng,2026-12-14,RESERVED,12,1,9,2,2,5,9\ng,2026-12-21,ON_DEMAND,,1,9,4.08,3.72,51,99\n"
+    body = "g,2026-12-14,ON_DEMAND,,1,9,1.5,1.25,10,20\ng,2026-12-14,RESERVED,12,1,9,2,2,5,9\ng,2026-12-21,ON_DEMAND,,1,9,1.7,1.35,10,20\n"
     monkeypatch.setattr(I.S, "get", lambda url: head + body)
     res = I.Result()
     I.getdeploying(dt.date(2026, 12, 15), dt.date(2026, 12, 25), res)
-    assert [(r.A, r.B, r.C, r.F) for r in res.rows if r.A == "SEMI-049"] == [("SEMI-049", "전체", "2026-W51", "4.1"), ("SEMI-049", "업체", "2026-W51", "3.67")]
+    assert [(r.A, r.B, r.C, r.F) for r in res.rows if r.A == "SEMI-049"] == [("SEMI-049", "전체", "2026-W51", "1.5"), ("SEMI-049", "업체", "2026-W51", "1.25")]
     assert len(res.rows) == 4 and not res.errors
