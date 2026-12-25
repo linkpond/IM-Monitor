@@ -30,7 +30,8 @@ JOBS = {
     # 아침: FRED 일간·유동성·NFCI + 전날 원/달러(ECOS 아침 재시도와 같은 역할)
     "morning": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw", "nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month", "trendforce_spot", "yahoo_sp500tr", "yahoo_daily", "fred_month"),
     # 저녁: 그날 원/달러(ECOS 게시가 늦으면 다음 아침이 받음)
-    "evening": ("ecos_usdkrw", "trendforce_spot"),
+    "evening": ("ecos_usdkrw", "trendforce_spot", "getdeploying"),
+    "getdeploying": ("getdeploying",),  # GPU 임대료만 접근 시험(IM-70)
     "reconcile": ("fred_daily", "fred_liquidity", "nfci", "ecos_usdkrw"),
     "reconcile2": ("nyfed_rmp", "yahoo_month_end", "fred_ppi", "ecos_cd_month"),
     "liquidity": ("fred_liquidity",),  # 유동성 지표만 긴 구간 백필(MAC-072 등)
@@ -45,7 +46,7 @@ JOBS = {
 }
 # 공개 저장소에 올리지 않는 지표(IM-69, 사용자 결정 2026-12-25): 값은 out_local/<job>/latest.csv(.gitignore)에만 쓰고,
 # 예약 작업이 그 파일을 읽어 비공개 지표 DB에 기록한다. latest.json에는 행 수만 남는다.
-PRIVATE_IDS = {"SEMI-001", "SEMI-002"}
+PRIVATE_IDS = {"SEMI-001", "SEMI-002", "SEMI-049", "SEMI-050"}  # 049·050 = GPU 임대료(IM-70)
 YAHOO_FUNCS = {"yahoo_month_end", "yahoo_sp500tr", "yahoo_daily"}
 
 
@@ -125,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
                     os.remove(os.path.join(dd, fn))
     rows = sorted(res.rows, key=lambda r: (r.sheet, r.A, r.C, r.E, r.L))
     write_csv(os.path.join(a.out, a.job, "latest.csv"), [r for r in rows if r.A not in PRIVATE_IDS])
-    if any(fn in ("trendforce_spot",) for fn in JOBS[a.job]):
+    if any(fn in ("trendforce_spot", "getdeploying") for fn in JOBS[a.job]):
         write_csv(os.path.join(a.out + "_local", a.job, "latest.csv"), [r for r in rows if r.A in PRIVATE_IDS])
     summary = {"job": a.job, "run_kst": n, "start": f"{start}", "end": f"{end}", "rows": len(res.rows),
                "skip_yahoo": a.skip_yahoo, "by_id": {}, "errors": res.errors, "warnings": res.warnings}

@@ -252,8 +252,20 @@ def test_im69_private_rows_not_in_public_out(monkeypatch, tmp_path):
             res.rows.append(I.Row("일간", aid, f"{end}", "시장가격", "확정", "1", "", "1", f"{end} 15:30", "추정", "DS-X", "u", "r"))
     monkeypatch.setattr(I, "ecos_usdkrw", fake)
     monkeypatch.setattr(I, "trendforce_spot", lambda s, e, r: None)
+    monkeypatch.setattr(I, "getdeploying", lambda s, e, r: None)
     out = tmp_path / "out"
     assert run.main(["--job", "evening", "--out", str(out)]) == 0
     pub, prv = (out / "evening/latest.csv").read_text(), (tmp_path / "out_local/evening/latest.csv").read_text()
     assert "MAC-001" in pub and "SEMI-001" not in pub
     assert "SEMI-001" in prv and "MAC-001" not in prv
+
+
+def test_im70_getdeploying_finished_weeks_only(monkeypatch):
+    from monitor import indicators as I
+    head = "gpu_slug,date,billing_type,reservation_months,min_price,max_price,median_price,provider_median_price,provider_count,offering_count\n"
+    body = "g,2026-12-14,ON_DEMAND,,1,9,4.1,3.67,53,99\ng,2026-12-14,RESERVED,12,1,9,2,2,5,9\ng,2026-12-21,ON_DEMAND,,1,9,4.08,3.72,51,99\n"
+    monkeypatch.setattr(I.S, "get", lambda url: head + body)
+    res = I.Result()
+    I.getdeploying(dt.date(2026, 12, 15), dt.date(2026, 12, 25), res)
+    assert [(r.A, r.B, r.C, r.F) for r in res.rows if r.A == "SEMI-049"] == [("SEMI-049", "전체", "2026-W51", "4.1"), ("SEMI-049", "업체", "2026-W51", "3.67")]
+    assert len(res.rows) == 4 and not res.errors

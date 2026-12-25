@@ -32,10 +32,11 @@ class Row:
     N: str = ""
     H: str = "단일"
     I: str = ""
+    B: str = "—"
     seen: str = ""  # 처음 본 실행 날짜(fred_month) — 있으면 관측 창을 L 대신 이 날짜로 본다. 결과 CSV에는 쓰지 않음
 
     def as_list(self) -> list[str]:
-        return [self.sheet, self.A, "—", self.C, self.D, self.E, self.F, "", self.H, self.I, self.J, self.K,
+        return [self.sheet, self.A, self.B, self.C, self.D, self.E, self.F, "", self.H, self.I, self.J, self.K,
                 self.L, self.M, self.N, self.O, self.P, Q, self.R]
 
 
@@ -648,6 +649,46 @@ def trendforce_spot(start: dt.date, end: dt.date, res: Result) -> None:
         res.rows.append(Row("일간", aid, f"{day}", "시장가격", "확정", _num(avg), "USD", "/개",
                             f"{day} 19:10", "시각", "DS-13", TF_URL,
                             f"TrendForce Last Update {day} {hhmm} (GMT+8). Session Change {chg}%{extra}. 스크립트"))
+
+
+# ---------- GPU 임대료 주간(2026-12-25, IM-70): GetDeploying 자료 파일(CC BY 4.0) ----------
+
+GD_URL = "https://getdeploying.com/dataset/gpu-prices/{g}.csv"
+GD_GPUS = (("SEMI-049", "nvidia-h100"), ("SEMI-050", "nvidia-b200"))
+GD_COLS = (("전체", "median_price"), ("업체", "provider_median_price"))
+
+
+def getdeploying(start: dt.date, end: dt.date, res: Result) -> None:
+    """ON_DEMAND 주간 중앙값. 파일의 date는 그 주 월요일이고 진행 중인 주는 값이 바뀌므로, 일요일까지 끝난 주만 낸다.
+    C = ISO 주차(YYYY-Www), L = 조회 시각(게시 시각 표기 없음). 값은 저장소에 올리지 않는다(run.PRIVATE_IDS)."""
+    import csv
+    import io
+    from .timeutil import now_kst
+    for aid, g in GD_GPUS:
+        url = GD_URL.format(g=g)
+        try:
+            rows = list(csv.DictReader(io.StringIO(S.get(url))))
+        except S.SourceError as e:
+            res.errors.append(f"{aid} GetDeploying: {e}")
+            continue
+        if not rows or not {"date", "billing_type", *(c for _, c in GD_COLS)} <= set(rows[0]):
+            res.errors.append(f"{aid} GetDeploying: 열 이름이 바뀜(형식 변경 가능)")
+            continue
+        for r in rows:
+            if r["billing_type"] != "ON_DEMAND":
+                continue
+            mon = dt.date.fromisoformat(r["date"])
+            sun = mon + dt.timedelta(days=6)
+            if not (start <= sun < end):
+                continue
+            y, w, _ = mon.isocalendar()
+            for who, col in GD_COLS:
+                if not r[col]:
+                    res.warnings.append(f"{aid} {who} {mon}: 값 없음")
+                    continue
+                res.rows.append(Row("주기_SEMI", aid, f"{y}-W{w:02d}", "시장가격", "확정", _num(r[col]), "USD", "/시간",
+                                    now_kst(), "수집기준", "DS-M42", url,
+                                    f"GetDeploying ON_DEMAND {col}, {mon} 시작 주, 업체 {r.get('provider_count', '')}곳. CC BY 4.0", B=who))
 
 
 # ---------- 3차(2026-12-09 15:24 사용자 승인, IM-50): MAC-017 주 소스 ycharts → Yahoo ^SP500TR ----------
