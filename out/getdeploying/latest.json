@@ -1,0 +1,14 @@
+{
+ "job": "getdeploying",
+ "run_kst": "2026-12-25 23:23",
+ "start": "2026-12-15",
+ "end": "2026-12-25",
+ "rows": 4,
+ "skip_yahoo": false,
+ "by_id": {
+  "SEMI-049": 2,
+  "SEMI-050": 2
+ },
+ "errors": [],
+ "warnings": []
+}
