@@ -491,8 +491,12 @@ EIA_URLS = ("https://www.eia.gov/electricity/data/eia860m/xls/{m}_generator{y}.x
             "https://www.eia.gov/electricity/data/eia860m/archive/xls/{m}_generator{y}.xlsx")
 
 
-def eia_battery_totals(blob: bytes) -> dict:
-    """860M 엑셀의 Operating·Planned 시트에서 Technology = Batteries인 발전기의 (개수, 명판용량 합 MW)."""
+def eia_battery_totals(blob: bytes, ref_ym: tuple | None = None) -> dict:
+    """860M 엑셀의 Operating·Planned 시트에서 Technology = Batteries인 발전기의 (개수, 명판용량 합 MW).
+
+    ref_ym(기준 연, 월)을 주면 계획 시트를 가동 예정 연·월로 나눠 'Next12'(기준월 다음 달부터 12개월 안)와
+    'Overdue'(예정 월이 기준월이거나 그 전인데 아직 계획 시트에 남은 것)를 더한다(BAT-016, IM-70).
+    """
     import html
     import io
     import re
@@ -513,6 +517,7 @@ def eia_battery_totals(blob: bytes) -> dict:
         path = rels[re.search(r'r:id="([^"]+)"', tag)[1]].lstrip("/")
         xml = z.read(path if path.startswith("xl/") else "xl/" + path).decode("utf-8")
         head, n, mw = None, 0, 0.0
+        when, split = None, {"Next12": [0, 0.0], "Overdue": [0, 0.0]}
         for row in re.findall(r"<row [^>]*>(.*?)</row>", xml, re.S):
             cells = {}
             for attrs, body in re.findall(r"<c ([^>]*?)(?:/>|>(.*?)</c>)", row, re.S):
@@ -528,19 +533,30 @@ def eia_battery_totals(blob: bytes) -> dict:
                 inv = {re.sub(r"\s+", " ", str(v)).strip(): k for k, v in cells.items()}
                 if "Technology" in inv and "Nameplate Capacity (MW)" in inv:
                     head = (inv["Technology"], inv["Nameplate Capacity (MW)"])
+                    when = (inv.get("Planned Operation Year"), inv.get("Planned Operation Month"))
                 continue
             if cells.get(head[0], "").strip() == "Batteries":
                 n, mw = n + 1, mw + float(cells[head[1]])
+                if name == "Planned" and ref_ym:
+                    if not all(when):
+                        raise ValueError("Planned 시트에 Planned Operation Year·Month 열이 없음")
+                    gap = (int(float(cells[when[0]])) - ref_ym[0]) * 12 + int(float(cells[when[1]])) - ref_ym[1]
+                    k = "Overdue" if gap <= 0 else "Next12" if gap <= 12 else None
+                    if k:
+                        split[k][0] += 1
+                        split[k][1] += float(cells[head[1]])
         if head is None or not n:
             raise ValueError(f"{name} 시트에서 열 제목 또는 Batteries 행을 못 찾음")
         out[name] = (n, mw)
-    if set(out) != {"Operating", "Planned"}:
+        if name == "Planned" and ref_ym:
+            out.update({k: tuple(v) for k, v in split.items()})
+    if not {"Operating", "Planned"} <= set(out):
         raise ValueError(f"시트 구성이 다름: {sorted(out)}")
     return out
 
 
 def eia860m(start: dt.date, end: dt.date, res: Result) -> None:
-    """BAT-013 가동·BAT-014 계획 배터리 명판용량(GW = 파일의 MW 합 ÷ 1,000). start~end 사이 기준월을 각각 받는다(정기 = 직전 달 하나)."""
+    """BAT-013 가동·BAT-014 계획·BAT-016 12개월 안 가동 예정 배터리 명판용량(GW = 파일의 MW 합 ÷ 1,000). start~end 사이 기준월을 각각 받는다(정기 = 직전 달 하나)."""
     import urllib.request
     from .timeutil import now_kst
     y, m = start.year, start.month
@@ -558,16 +574,20 @@ def eia860m(start: dt.date, end: dt.date, res: Result) -> None:
             except OSError:
                 continue
         if blob is None:
-            res.warnings.append(f"BAT-013·014 {y}-{m:02d}: EIA-860M 파일 없음(미게시일 수 있음)")
+            res.warnings.append(f"BAT-013·014·016 {y}-{m:02d}: EIA-860M 파일 없음(미게시일 수 있음)")
         else:
             try:
-                tot = eia_battery_totals(blob)
+                tot = eia_battery_totals(blob, (y, m))
                 for aid, sh, ko in (("BAT-013", "Operating", "가동"), ("BAT-014", "Planned", "계획")):
                     n, mw = tot[sh]
                     res.rows.append(Row("주기_BAT", aid, f"{y}-{m:02d}", "통계", "잠정", f"{mw / 1000:.4f}", "", "GW", now_kst(), "수집기준",
                                         "DS-M38", url, f"EIA-860M {sh} 시트 Technology=Batteries {n}기 명판용량 합({ko}) {mw:,.1f}MW ÷ 1,000. L = 첫 확인 조회 시각 (IM-68)"))
+                (n, mw), (on, omw) = tot["Next12"], tot["Overdue"]
+                res.rows.append(Row("주기_BAT", "BAT-016", f"{y}-{m:02d}", "통계", "잠정", f"{mw / 1000:.4f}", "", "GW", now_kst(), "수집기준",
+                                    "DS-M38", url, f"EIA-860M Planned 시트 Batteries 중 가동 예정 월이 기준월 뒤 1~12개월인 {n}기 명판용량 합 {mw:,.1f}MW ÷ 1,000. "
+                                    f"예정 월이 기준월 이전인 {on}기 {omw:,.1f}MW는 제외. L = 첫 확인 조회 시각 (IM-70)"))
             except (ValueError, KeyError) as e:
-                res.errors.append(f"BAT-013·014 {y}-{m:02d}: {e}")
+                res.errors.append(f"BAT-013·014·016 {y}-{m:02d}: {e}")
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
 
 

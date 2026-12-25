@@ -228,6 +228,20 @@ def test_im68_eia_battery():
         h = ["Plant Name", "Nameplate Capacity (MW)", "Technology"]
         z.writestr("xl/worksheets/sheet1.xml", sheet([["title"], h, ["a", 100.5, "Batteries"], ["b", 50, "Solar Photovoltaic"], ["c", 20, "Batteries"]]))
         z.writestr("xl/worksheets/sheet2.xml", sheet([h, ["d", 300, "Batteries"]]))
+    b2 = io.BytesIO()
+    with zipfile.ZipFile(b) as z, zipfile.ZipFile(b2, "w") as w:
+        for nm in z.namelist():
+            w.writestr(nm, z.read(nm))
+        h2 = ["Technology", "Nameplate Capacity (MW)", "Planned Operation Month", "Planned Operation Year"]
+    cols4 = lambda rows: "<worksheet><sheetData>" + "".join(f'<row r="{i}">' + "".join(
+        f'<c r="{"ABCD"[j]}{i}" t="inlineStr"><is><t>{v}</t></is></c>' for j, v in enumerate(r)) + "</row>" for i, r in enumerate(rows, 1)) + "</sheetData></worksheet>"
+    b3 = io.BytesIO()
+    with zipfile.ZipFile(b2) as z, zipfile.ZipFile(b3, "w") as w:
+        for nm in z.namelist():
+            w.writestr(nm, z.read(nm) if "sheet2" not in nm else cols4([h2, ["Batteries", 1, 11, 2026], ["Batteries", 10, 12, 2026],
+                                                                        ["Batteries", 100, 11, 2027], ["Batteries", 1000, 12, 2027], ["Wind", 5, 1, 2027]]))
+    got = I.eia_battery_totals(b3.getvalue(), (2026, 11))
+    assert (got["Planned"], got["Next12"], got["Overdue"]) == ((4, 1111.0), (2, 110.0), (1, 1.0))
     assert I.eia_battery_totals(b.getvalue()) == {"Operating": (2, 120.5), "Planned": (1, 300.0)}
 
 
