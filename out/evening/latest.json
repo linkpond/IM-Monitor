@@ -1,18 +1,17 @@
 {
  "job": "evening",
- "run_kst": "2026-12-28 19:40",
- "start": "2026-12-18",
- "end": "2026-12-28",
- "rows": 8,
+ "run_kst": "2026-12-29 19:41",
+ "start": "2026-12-19",
+ "end": "2026-12-29",
+ "rows": 17,
  "skip_yahoo": false,
  "by_id": {
-  "MAC-001": 6,
+  "MAC-001": 7,
   "SEMI-001": 1,
-  "SEMI-002": 1
+  "SEMI-002": 1,
+  "SEMI-049": 4,
+  "SEMI-050": 4
  },
- "errors": [
-  "SEMI-049 GetDeploying: https://getdeploying.com/dataset/gpu-prices/nvidia-h100.csv: <urlopen error Tunnel connection failed: 403 Forbidden (agent proxy: no rule or network setting allows this host)>",
-  "SEMI-050 GetDeploying: https://getdeploying.com/dataset/gpu-prices/nvidia-b200.csv: <urlopen error Tunnel connection failed: 403 Forbidden (agent proxy: no rule or network setting allows this host)>"
- ],
+ "errors": [],
  "warnings": []
 }
