@@ -366,12 +366,12 @@ def yahoo_month_end(start: dt.date, end: dt.date, res: Result) -> None:
 
 
 # ---------- 2026-12-21 IM-62(Stock Trading Plan 요청, 사용자 승인 18:42): 일별 가격지수 종가 ----------
-# 지표ID, Yahoo 심볼, 거래소 시간대, 마감 시각(종가가 확정되는 현지 시각), L 현지 시각(M 추정)
+# 지표ID, Yahoo 심볼, 거래소 시간대, 당일 값을 내기 시작하는 현지 시각(종가 확정 시각. 미국은 17:30 — IM-71, 2026-12-30까지 16:15), L 현지 시각(M 추정)
 DAILY = [
     ("MAC-032", "^KS11", "Asia/Seoul", "15:30", "15:30"),          # 월말 기록 → 일별 기록으로 확대(같은 시리즈·같은 L 규칙)
-    ("MAC-080", "^GSPC", "America/New_York", "16:15", "17:30"),    # S&P 500 가격지수 — MAC-017(TR)과 같은 L 규칙(17:30 ET 추정)
+    ("MAC-080", "^GSPC", "America/New_York", "17:30", "17:30"),    # S&P 500 가격지수 — MAC-017(TR)과 같은 L 규칙(17:30 ET 추정)
     ("MAC-108", "^KQ11", "Asia/Seoul", "15:30", "15:30"),          # 코스닥 — MAC-032와 같은 L 규칙(IM-65, 사용자 지시 2026-12-23 21:22)
-    ("MAC-109", "^IXIC", "America/New_York", "16:15", "17:30"),    # 나스닥 종합 가격지수 — MAC-080과 같은 L 규칙(IM-65)
+    ("MAC-109", "^IXIC", "America/New_York", "17:30", "17:30"),    # 나스닥 종합 가격지수 — MAC-080과 같은 L 규칙(IM-65)
 ]
 DAILY_IDS = {x[0] for x in DAILY}
 # IM-66(2026-12-24 사용자 승인): Yahoo가 종가를 비운 날만 공식 소스로 보완. 지표ID → (FRED 시리즈, 추정 게시 시각 — 다음 영업일 시카고).
@@ -693,8 +693,11 @@ def getdeploying(start: dt.date, end: dt.date, res: Result) -> None:
 
 # ---------- 3차(2026-12-09 15:24 사용자 승인, IM-50): MAC-017 주 소스 ycharts → Yahoo ^SP500TR ----------
 
+US_FINAL = "17:30"  # 미국 지수 종가 확정 시각(ET, L 규칙과 같음). 2026-12-30 IM-71: 16:15 → 17:30
+
+
 def yahoo_sp500tr(start: dt.date, end: dt.date, res: Result) -> None:
-    """MAC-017 S&P 500 TR 정규장 종가. 마감(16:15 ET) 뒤 확정 종가만. L = 거래일 17:30 ET(KST 다음 날 07:30, 서머타임 06:30 — M1 1(g))."""
+    """MAC-017 S&P 500 TR 정규장 종가. 당일 값은 확정 시각(17:30 ET) 뒤에만 낸다(IM-71) — 못 내면 다음 실행이 채운다. L = 거래일 17:30 ET(KST 다음 날 07:30, 서머타임 06:30 — M1 1(g))."""
     import json
     from zoneinfo import ZoneInfo
     ny = ZoneInfo("America/New_York")
@@ -712,8 +715,8 @@ def yahoo_sp500tr(start: dt.date, end: dt.date, res: Result) -> None:
         day = dt.datetime.fromtimestamp(t, ny).date()
         if day < start or day > now_ny.date():
             continue
-        if day == now_ny.date() and now_ny.strftime("%H:%M") < "16:15":
-            continue  # 장중·마감 직후 잠정치
+        if day == now_ny.date() and now_ny.strftime("%H:%M") < US_FINAL:
+            continue  # 장중·마감 직후 잠정치(한 번 적은 날짜는 고치지 않으므로 확정 전 값을 내지 않는다)
         res.rows.append(Row("일간", "MAC-017", f"{day}", "시장가격", "확정", f"{c:.2f}", "", "pt",
                             local_to_kst(day, "17:30", ET), "추정", "DS-M20",
                             "https://finance.yahoo.com/quote/%5ESP500TR/history/",

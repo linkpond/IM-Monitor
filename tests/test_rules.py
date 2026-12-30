@@ -269,3 +269,33 @@ def test_im70_getdeploying_finished_weeks_only(monkeypatch):
     I.getdeploying(dt.date(2026, 12, 15), dt.date(2026, 12, 25), res)
     assert [(r.A, r.B, r.C, r.F) for r in res.rows if r.A == "SEMI-049"] == [("SEMI-049", "전체", "2026-W51", "1.5"), ("SEMI-049", "업체", "2026-W51", "1.25")]
     assert len(res.rows) == 4 and not res.errors
+
+
+def test_im71_us_close_only_after_1730_et(monkeypatch):
+    """미국 지수 3종의 당일 값은 17:30 ET 뒤에만, 전날 값은 언제나 낸다(겨울 07:35 KST = 17:35 ET)."""
+    import json
+    from zoneinfo import ZoneInfo
+    from monitor import indicators as I
+    ny = ZoneInfo("America/New_York")
+    days = [D(2026, 12, 29), D(2026, 12, 30)]
+    ts = [int(dt.datetime.combine(d, dt.time(9, 30), ny).timestamp()) for d in days]
+    body = json.dumps({"chart": {"result": [{"timestamp": ts, "indicators": {"quote": [{"close": [100.0, 101.0]}]}}]}})
+    monkeypatch.setattr(I.S, "get", lambda url: body)
+
+    def run(now_utc):
+        class Fake(dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now_utc.astimezone(tz)
+        monkeypatch.setattr(I.dt, "datetime", Fake)
+        res = I.Result()
+        I.yahoo_sp500tr(D(2026, 12, 21), D(2026, 12, 31), res)
+        I.yahoo_daily(D(2026, 12, 21), D(2026, 12, 31), res)
+        monkeypatch.undo(); monkeypatch.setattr(I.S, "get", lambda url: body)
+        return {(r.A, r.C) for r in res.rows}
+
+    U = dt.timezone.utc
+    before, after = run(dt.datetime(2026, 12, 30, 22, 29, tzinfo=U)), run(dt.datetime(2026, 12, 30, 22, 35, tzinfo=U))
+    for aid in ("MAC-017", "MAC-080", "MAC-109"):
+        assert (aid, "2026-12-29") in before and (aid, "2026-12-30") not in before
+        assert (aid, "2026-12-30") in after
