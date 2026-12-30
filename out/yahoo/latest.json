@@ -1,20 +1,17 @@
 {
  "job": "yahoo",
- "run_kst": "2026-12-30 09:13",
+ "run_kst": "2026-12-30 19:41",
  "start": "2026-12-20",
  "end": "2026-12-30",
- "rows": 28,
+ "rows": 32,
  "skip_yahoo": false,
  "by_id": {
   "MAC-017": 6,
-  "MAC-032": 5,
+  "MAC-032": 7,
   "MAC-080": 6,
-  "MAC-108": 5,
+  "MAC-108": 7,
   "MAC-109": 6
  },
  "errors": [],
- "warnings": [
-  "MAC-032 ^KS11: 2026-12-29 종가가 비어 있음(Yahoo 응답 null) — 건너뜀",
-  "MAC-108 ^KQ11: 2026-12-29 종가가 비어 있음(Yahoo 응답 null) — 건너뜀"
- ]
+ "warnings": []
 }
