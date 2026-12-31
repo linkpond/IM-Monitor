@@ -1,16 +1,16 @@
 {
  "job": "evening",
- "run_kst": "2026-12-30 19:41",
- "start": "2026-12-20",
- "end": "2026-12-30",
- "rows": 18,
+ "run_kst": "2026-12-31 19:40",
+ "start": "2026-12-21",
+ "end": "2026-12-31",
+ "rows": 14,
  "skip_yahoo": false,
  "by_id": {
   "MAC-001": 8,
   "SEMI-001": 1,
   "SEMI-002": 1,
-  "SEMI-049": 4,
-  "SEMI-050": 4
+  "SEMI-049": 2,
+  "SEMI-050": 2
  },
  "errors": [],
  "warnings": []
