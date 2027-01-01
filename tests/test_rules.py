@@ -299,3 +299,45 @@ def test_im71_us_close_only_after_1730_et(monkeypatch):
     for aid in ("MAC-017", "MAC-080", "MAC-109"):
         assert (aid, "2026-12-29") in before and (aid, "2026-12-30") not in before
         assert (aid, "2026-12-30") in after
+
+
+def test_im73_month_end_waits_for_last_weekday(monkeypatch):
+    # 2026-12: 마지막 평일 12-31이 비면 12-30을 월말로 내지 않는다
+    import json
+    from zoneinfo import ZoneInfo
+    import monitor.indicators as I
+    monkeypatch.setattr(I, "INDICES", [("MAC-034", "^TWII", "Asia/Taipei", "13:30")])
+    tz = ZoneInfo("Asia/Taipei")
+
+    def run(now, days, closes, start=None):
+        class FakeDT(dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return dt.datetime(*now, tzinfo=tz)
+        ts = [int(dt.datetime(d.year, d.month, d.day, 9, tzinfo=tz).timestamp()) for d in days]
+        body = json.dumps({"chart": {"result": [{"timestamp": ts, "indicators": {"quote": [{"close": closes}]}}]}})
+        monkeypatch.setattr(I.S, "get", lambda url, *a, **k: body)
+        monkeypatch.setattr(I.dt, "datetime", FakeDT)
+        res, end = I.Result(), D(*now[:3])
+        I.yahoo_month_end(start or end - dt.timedelta(days=10), end, res)
+        monkeypatch.undo()
+        monkeypatch.setattr(I, "INDICES", [("MAC-034", "^TWII", "Asia/Taipei", "13:30")])
+        return [(r.C, r.F) for r in res.rows], res.warnings
+
+    d30, d31 = D(2026, 12, 30), D(2026, 12, 31)
+    assert run((2027, 1, 1, 6, 36), [d30, d31], [100.0, 101.0]) == ([("2026-12-31", "101.00")], [])
+    rows, warn = run((2027, 1, 1, 6, 36), [d30, d31], [100.0, None])       # null → 보류
+    assert rows == [] and len(warn) == 1 and "IM-73" in warn[0]
+    rows, warn = run((2027, 1, 5, 6, 36), [d30, d31], [100.0, None])       # null은 4일 뒤에도 보류
+    assert rows == [] and len(warn) == 1
+    rows, warn = run((2027, 1, 3, 6, 36), [d30], [100.0])                  # 행 없음 → 3일까지 보류
+    assert rows == [] and len(warn) == 1
+    rows, warn = run((2027, 1, 4, 6, 36), [d30], [100.0])                  # 4일부터 휴장으로 보고 냄
+    assert rows == [("2026-12-30", "100.00")] and warn == []
+    # 긴 연휴(설): 마지막 거래일이 10일 창보다 앞이어도 새 달 10일까지는 낸다
+    assert run((2027, 1, 6, 6, 36), [D(2026, 12, 22)], [90.0])[0] == [("2026-12-22", "90.00")]
+    assert run((2027, 1, 12, 6, 36), [D(2026, 12, 22)], [90.0]) == ([], [])
+    # 과거 백필: 오래전 달의 마지막 평일이 휴장이면 그대로 낸다
+    assert run((2027, 3, 15, 6, 36), [d30], [100.0], start=D(2026, 12, 1))[0] == [("2026-12-30", "100.00")]
+    # 마지막 날이 주말인 달: 2026-10-30(금)이 마지막 평일
+    assert run((2026, 11, 2, 6, 36), [D(2026, 10, 30)], [95.0]) == ([("2026-10-30", "95.00")], [])

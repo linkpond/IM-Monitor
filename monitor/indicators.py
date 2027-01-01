@@ -331,8 +331,23 @@ INDICES = [
 ]
 
 
+MONTH_END_HOLD_DAYS = 3   # IM-73: 마지막 평일 행이 없을 때 새 달 현지 3일까지 기다린다
+MONTH_END_LATE_DAYS = 10  # IM-73: 기다렸다 내는 후보는 10일 창을 벗어나도 새 달 현지 10일까지 낸다
+
+
+def last_weekday(y: int, m: int) -> dt.date:
+    d = (dt.date(y, m, 28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= dt.timedelta(days=1)
+    return d
+
+
 def yahoo_month_end(start: dt.date, end: dt.date, res: Result) -> None:
-    """MAC-032~044 해외 지수 월말 거래일 종가(끝난 달만). L = 거래소 마감 시각 → KST, M 추정."""
+    """MAC-032~044 해외 지수 월말 거래일 종가(끝난 달만). L = 거래소 마감 시각 → KST, M 추정.
+
+    IM-73(사용자 승인 2027-01-01): 그달 마지막 평일의 종가가 없으면 하루 전 값을 월말로 내지 않는다.
+    행은 있는데 종가가 비었으면(null) 후보 없이 warnings만, 행이 아예 없으면(휴장일 수 있음) 새 달 3일까지 기다렸다가 낸다.
+    """
     import json
     from zoneinfo import ZoneInfo
     p1 = int(dt.datetime(start.year, start.month, 1).timestamp()) - 86400 * 7
@@ -351,14 +366,31 @@ def yahoo_month_end(start: dt.date, end: dt.date, res: Result) -> None:
             continue
         today_local = dt.datetime.now(tz).date()
         by_month: dict[tuple[int, int], tuple[dt.date, float]] = {}
+        empty: set[dt.date] = set()
         for t, c in zip(ts, cl):
-            if c is None:
-                continue
             day = dt.datetime.fromtimestamp(t, tz).date()
+            if c is None:
+                empty.add(day)
+                continue
             by_month[(day.year, day.month)] = max(by_month.get((day.year, day.month), (day, c)), (day, c))
         for (y, m), (day, c) in sorted(by_month.items()):
-            if (y, m) >= (today_local.year, today_local.month) or day < start:
-                continue  # 끝나지 않은 달, 창 밖
+            if (y, m) >= (today_local.year, today_local.month):
+                continue  # 끝나지 않은 달
+            lw, late = last_weekday(y, m), False
+            if day < lw:
+                prev = today_local.replace(day=1) - dt.timedelta(days=1)
+                just_ended = (y, m) == (prev.year, prev.month)
+                if lw < start and not (just_ended and today_local.day <= MONTH_END_LATE_DAYS):
+                    continue  # 창 밖
+                if lw in empty:
+                    res.warnings.append(f"{aid} {sym}: {y}-{m:02d} 마지막 평일 {lw} 종가가 비어 있음(Yahoo 응답 null) — 월말 후보 보류(IM-73)")
+                    continue
+                if just_ended and today_local.day <= MONTH_END_HOLD_DAYS:
+                    res.warnings.append(f"{aid} {sym}: {y}-{m:02d} 마지막 평일 {lw} 행이 응답에 없음(휴장일 수 있음) — 월말 후보 보류, 새 달 {MONTH_END_HOLD_DAYS + 1}일부터 냄(IM-73)")
+                    continue
+                late = just_ended and today_local.day <= MONTH_END_LATE_DAYS
+            if day < start and not late:
+                continue  # 창 밖
             res.rows.append(Row("일간", aid, f"{day}", "시장가격", "확정", f"{c:.2f}", "", "pt",
                                 local_to_kst(day, close, tz), "추정", "DS-M20",
                                 f"https://finance.yahoo.com/quote/{sym.replace('^', '%5E')}/history/",

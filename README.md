@@ -32,7 +32,7 @@ Q(수집 작업) = `모니터 스크립트`. N(수집일시) = 스크립트 실�
 
 ## 실행
 - 정기: Claude Code 프로젝트 'Industry & Macro Monitor (Code)'의 예약 작업 — 아침 07:35 KST(화~토 — IM-71, 2026-12-30 변경, 이전 18:10 ET), 저녁 19:40 KST(평일). GitHub 정기 실행은 2026-12-11 폐지(IM-57)
-- Yahoo: `.github/workflows/collect.yml` workflow_dispatch(job=yahoo) — MAC-017·MAC-032~044 월말·MAC-032·MAC-080 일별(2026-12-21 IM-62)·MAC-108 코스닥·MAC-109 나스닥 종합 일별(2026-12-23 IM-65). 일별 백필은 job=yahoo_daily + start/end. Yahoo가 종가를 비운 날만 MAC-080·109는 FRED(SP500·NASDAQCOM)로 보완(IM-66, 코스피·코스닥은 '모니터 관세청 수집'이 금융위 API로)
+- Yahoo: `.github/workflows/collect.yml` workflow_dispatch(job=yahoo) — MAC-017·MAC-032~044 월말·MAC-032·MAC-080 일별(2026-12-21 IM-62)·MAC-108 코스닥·MAC-109 나스닥 종합 일별(2026-12-23 IM-65). 일별 백필은 job=yahoo_daily + start/end. Yahoo가 종가를 비운 날만 MAC-080·109는 FRED(SP500·NASDAQCOM)로 보완(IM-66, 코스피·코스닥은 '모니터 관세청 수집'이 금융위 API로). 월말 지수는 그달 마지막 평일 종가가 있을 때만 낸다 — 종가가 비었으면 warnings만, 행이 없으면 새 달 3일까지 보류하고 4일부터 직전 거래일로 냄(IM-73)
 - 미국 지수(MAC-017·080·109)의 당일 값은 17:30 ET가 지난 실행에서만 낸다(IM-71). 그 전에 돌면 그 날짜를 건너뛰고 다음 실행이 10일 창으로 채운다
 - 과거 구간 대조: `requests/reconcile.json`의 start·end를 바꿔 push → `out/reconcile/latest.csv`
 - 로컬: `python -m monitor.run --job morning`(외부 사이트 접속 필요), 테스트 `python -m pytest -q`
